@@ -172,16 +172,17 @@ defineProps<{
   &__nav {
     position: relative;
     z-index: 1;
-    display: none;
+    order: 1;
+    display: flex;
     flex-wrap: wrap;
     justify-content: center;
-    gap: 16px 48px;
+    gap: 12px 24px;
 
     @include fadeInUp(80px, 0.65s, 0.5s);
 
     @include tablet-up {
-      display: flex;
       order: 0;
+      gap: 16px 48px;
     }
   }
 
