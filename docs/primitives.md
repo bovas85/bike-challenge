@@ -8,7 +8,8 @@ list in the same PR.
 
 - **Roots:** `app/pages/`, `app/components/`, `app/layouts/`, `app/assets/`, `app/utils/`
 - **Role:** Rebuilds `bike-challenge.framer.ai` routes (`/`, `/offers`, `/blog`,
-  `/event`) plus private campaign routes (`/xmas-lottery`) with matching
+  `/event`) plus private campaign routes (`/xmas-lottery`,
+  `/xmas-lottery-draw`) with matching
   typography, palette, and responsive layouts.
 - **adrs:**
   - [`docs/adr/0001-mandatory-ui-visual-testing-and-evidence.md`](adr/0001-mandatory-ui-visual-testing-and-evidence.md)
@@ -27,12 +28,16 @@ list in the same PR.
 ## 3. Event RSVP & Xmas Lottery APIs + Cloudflare KV Storage (Alchemy)
 
 - **Roots:** `alchemy.run.ts`, `server/routes/api/event-rsvp.post.ts`,
-  `server/routes/api/xmas-lottery.post.ts`, `tools/pick-xmas-lottery-winner.mjs`,
+  `server/routes/api/xmas-lottery.post.ts`,
+  `server/routes/api/xmas-lottery-winner.post.ts`,
+  `server/utils/xmasLottery.ts`, `tools/pick-xmas-lottery-winner.mjs`,
   `.github/workflows/deploy-cloudflare.yml`,
   `tools/cleanup-cloudflare-previews.mjs`
 - **Role:** Deploys `BikeChallengeSite`, `EventRsvps`, and `XmasLottery` KV
   namespaces to Cloudflare Workers (production + PR deploy previews), and picks
-  non-repeating weekly lottery winners via CLI.
+  non-repeating weekly lottery winners via CLI. Winners sign in with a
+  CLI-issued password (`--invite`), and the CLI releases each voucher
+  (`--set-prize`) without a redeploy.
 - **adrs:**
   - [`docs/adr/0003-hosting-and-branch-boundaries.md`](adr/0003-hosting-and-branch-boundaries.md)
 

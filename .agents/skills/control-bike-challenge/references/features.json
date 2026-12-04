@@ -58,6 +58,31 @@
       "verify": "node tools/control-bike-challenge.mjs request GET /xmas-lottery --contains \"Xmas Lottery\" && node tools/control-bike-challenge.mjs browse --path /xmas-lottery --record"
     },
     {
+      "route": "/xmas-lottery-draw",
+      "feature": "Hidden Xmas Lottery winner area: draw animation, Instagram story image, voucher",
+      "source": "app/pages/xmas-lottery-draw.vue",
+      "reach": "Navigate directly to /xmas-lottery-draw (omitted from nav menus); sign in with a winning email and the password created by the lottery CLI --invite flag.",
+      "actions": [
+        "Sign in as a winner",
+        "Play the draw animation",
+        "Share or save the story image and confirm it was posted",
+        "See the voucher once released"
+      ],
+      "verify": "node tools/control-bike-challenge.mjs request GET /xmas-lottery-draw --contains \"Winners area\" && node tools/control-bike-challenge.mjs browse --path /xmas-lottery-draw --record"
+    },
+    {
+      "route": "/api/xmas-lottery-winner",
+      "feature": "Password protected winner endpoint",
+      "source": "server/routes/api/xmas-lottery-winner.post.ts",
+      "reach": "POST /api/xmas-lottery-winner with JSON { email, password, posted?, instagram? }; returns the masked draw pool and voucher only to the matching winner, otherwise 401.",
+      "actions": [
+        "Authenticate a winner",
+        "Record the posted story",
+        "Return the released voucher"
+      ],
+      "verify": "node tools/control-bike-challenge.mjs request POST /api/xmas-lottery-winner --data '{\"email\":\"rider@example.com\",\"password\":\"nope\"}' --contains \"not right\""
+    },
+    {
       "route": "/[...slug]",
       "feature": "404 Not Found fallback",
       "source": "app/pages/[...slug].vue",
