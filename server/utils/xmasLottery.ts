@@ -2,7 +2,7 @@ import type { H3Event } from "h3";
 
 /**
  * Shared helpers for the Xmas Lottery winner area. KV layout: `entry:<email>`,
- * `winner:<label>`, `access:<label>` (password hash and public prize name),
+ * `winner:<label>`, `access:<email>` (label, password hash and prize name),
  * `claim:<label>` (story posted) and `prize:<label>` (voucher, once released).
  * Labels look like `2026-W49`, with `2026-W49-2` for extra winners that week.
  */
@@ -95,28 +95,31 @@ export async function hashPassword(
 }
 
 export interface LotteryAccess {
-  email?: string;
+  label?: string;
   hash?: string;
   prizeName?: string;
 }
 
-/** Returns the winner only when both the email and its emailed password match. */
+/**
+ * Returns the winner only when both the email and its emailed password match.
+ * Every failed guess costs one read and one hash, so it neither burns the KV
+ * list quota nor shows through timing whether an address has won.
+ */
 export async function authenticateWinner(
   kv: LotteryDrawKv,
   email: string,
   password: string,
 ) {
+  const access = await readJson<LotteryAccess>(kv, `access:${email}`);
+  const hash = await hashPassword(email, password);
+  if (!access || access.hash !== hash) return null;
+
   const winners = await readWinners(kv);
-  for (const winner of winners.filter((w) => w.email === email)) {
-    const access = await readJson<LotteryAccess>(kv, `access:${winner.label}`);
-    if (
-      access?.email === email &&
-      access.hash === (await hashPassword(email, password))
-    ) {
-      return { winner, winners, access };
-    }
-  }
-  return null;
+  // A forced re-draw changes the winner, which retires the old password.
+  const winner = winners.find(
+    (w) => w.label === access.label && w.email === email,
+  );
+  return winner ? { winner, winners, access } : null;
 }
 
 /**

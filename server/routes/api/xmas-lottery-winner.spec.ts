@@ -19,8 +19,8 @@ async function fakeEvent() {
     "entry:late@example.com": entry(9),
     "winner:2026-W49": win("carol@example.com", "2026-12-04T17:00:00Z"),
     "winner:2026-W49-2": win("alice@example.com", "2026-12-04T17:01:00Z"),
-    "access:2026-W49-2": {
-      email: "alice@example.com",
+    "access:alice@example.com": {
+      label: "2026-W49-2",
       hash: await hashPassword("alice@example.com", "ABCD-EFGH-JKMN"),
       prizeName: "1 year of Komoot",
     },
@@ -118,10 +118,47 @@ describe("POST /api/xmas-lottery-winner", () => {
       "ali.rides",
     );
 
-    store.set("prize:2026-W49-2", JSON.stringify({ text: "KOMOOT-123" }));
+    store.set(
+      "prize:2026-W49-2",
+      JSON.stringify({ email: "alice@example.com", text: "KOMOOT-123" }),
+    );
     await expect(
       send(event, { ...valid, posted: true }),
     ).resolves.toMatchObject({ voucher: "KOMOOT-123" });
     expect(kv.put).toHaveBeenCalledTimes(1);
+  });
+
+  it("never hands a re-drawn winner the previous voucher or claim", async () => {
+    const { event, store } = await fakeEvent();
+    const other = { email: "someone@example.com" };
+    store.set("claim:2026-W49-2", JSON.stringify({ ...other, instagram: "x" }));
+    store.set("prize:2026-W49-2", JSON.stringify({ ...other, text: "OLD" }));
+    await expect(send(event, valid)).resolves.toMatchObject({
+      posted: false,
+      voucher: null,
+    });
+
+    // Once the label belongs to someone else, the old password stops working.
+    store.set("winner:2026-W49-2", JSON.stringify(win(other.email, "2026")));
+    await expect(send(event, valid)).rejects.toMatchObject({ statusCode: 401 });
+  });
+
+  it("fails cheaply on junk input and lets a username be corrected", async () => {
+    const { event, kv, store } = await fakeEvent();
+    await expect(
+      send(event, { email: { toString: 1 }, password: ["x"] }),
+    ).rejects.toMatchObject({ statusCode: 401 });
+    await expect(
+      send(event, { ...valid, email: "bob@example.com" }),
+    ).rejects.toMatchObject({ statusCode: 401 });
+    expect(kv.get).toHaveBeenCalledTimes(1);
+    expect(kv.list).not.toHaveBeenCalled();
+
+    await expect(
+      send(event, { ...valid, posted: true, instagram: "!!!" }),
+    ).resolves.toMatchObject({ posted: false });
+    await send(event, { ...valid, posted: true, instagram: "typo" });
+    await send(event, { ...valid, posted: true, instagram: "fixed" });
+    expect(JSON.parse(store.get("claim:2026-W49-2")!).instagram).toBe("fixed");
   });
 });

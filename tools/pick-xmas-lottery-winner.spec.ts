@@ -273,6 +273,22 @@ describe("pick-xmas-lottery-winner", () => {
     expect(writes).toHaveLength(1);
   });
 
+  it("refuses commands that could draw or write by accident", () => {
+    const week = ["--week", "2026-W49"];
+    expect(() => parseArgs([...week, "--set-prize", "--dry-run"])).toThrow(
+      "Unknown or incomplete",
+    );
+    expect(() => parseArgs(["--week", "--invite"])).toThrow(
+      "Unknown or incomplete",
+    );
+    expect(() => parseArgs([...week, "--prize-name", "Cap"])).toThrow(
+      "only works with --invite",
+    );
+    expect(() =>
+      parseArgs([...week, "--set-prize", "Cap", "--list-winners"]),
+    ).toThrow("only one of");
+  });
+
   it("creates a winner password and stores only its hash", async () => {
     expect(() => parseArgs(["--invite", "--week", "2026-W49"])).toThrow(
       "--prize-name",
@@ -312,6 +328,16 @@ describe("pick-xmas-lottery-winner", () => {
     expect(result).toMatchObject({ mode: "invite", to: "alice@example.com" });
     const { password, body } = result as { password: string; body: string };
     expect(body).toContain(password);
+    expect(writes).toHaveLength(1);
+    expect(JSON.parse(writes[0]!).label).toBe("2026-W49");
+    await runWinnerPick(
+      { ...opts, kvId: "ns", dryRun: true },
+      {
+        accountId: "acc",
+        apiToken: "token",
+        fetchImpl: fetchImpl as unknown as typeof fetch,
+      },
+    );
     expect(writes).toHaveLength(1);
     expect(writes[0]).not.toContain(password);
     expect(JSON.parse(writes[0]!).hash).toBe(

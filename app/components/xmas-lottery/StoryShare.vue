@@ -35,7 +35,8 @@ function wrapText(
 
 // Drawn ahead of the tap: iOS only opens the share sheet straight from a click.
 async function renderStory() {
-  await document.fonts?.ready;
+  // A canvas does not trigger font downloads, so ask for it explicitly.
+  await document.fonts?.load('800 68px "Noto Sans"').catch(() => []);
   const canvas = document.createElement("canvas");
   canvas.width = WIDTH;
   canvas.height = HEIGHT;
@@ -113,7 +114,8 @@ onBeforeUnmount(() => URL.revokeObjectURL?.(imageUrl.value));
     </a>
     <p v-if="shareError" class="story__error" role="alert">{{ shareError }}</p>
     <p class="story__hint">
-      Choose Instagram, add it to your story and tag @bike.challenge.
+      Add the image to your Instagram story and tag @bike.challenge. If you
+      cannot share it, press and hold the image and choose Save to Photos.
     </p>
   </div>
 </template>

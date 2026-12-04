@@ -80,7 +80,7 @@
         "Record the posted story",
         "Return the released voucher"
       ],
-      "verify": "node tools/control-bike-challenge.mjs request POST /api/xmas-lottery-winner --data '{\"email\":\"rider@example.com\",\"password\":\"nope\"}' --contains \"not right\""
+      "verify": "yarn vitest run server/routes/api/xmas-lottery-winner.spec.ts"
     },
     {
       "route": "/[...slug]",

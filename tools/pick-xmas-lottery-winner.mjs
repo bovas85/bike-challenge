@@ -40,6 +40,12 @@ export function kvTitleForStage(stage = "prod") {
     : `bike-challenge-XmasLottery-${stage}`;
 }
 
+// A flag is never a value: an empty shell variable must not turn
+// `--set-prize $CODE --dry-run` into a live write of "--dry-run".
+function isValue(arg) {
+  return Boolean(arg?.trim()) && !arg.startsWith("--");
+}
+
 export function parseArgs(argv) {
   const opts = {
     week: getDefaultWeekLabel(),
@@ -57,19 +63,19 @@ export function parseArgs(argv) {
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
-    if (arg === "--week" && argv[i + 1]) {
+    if (arg === "--week" && isValue(argv[i + 1])) {
       opts.week = argv[++i].trim();
-    } else if (arg === "--set-prize" && argv[i + 1]?.trim()) {
+    } else if (arg === "--set-prize" && isValue(argv[i + 1])) {
       opts.setPrize = argv[++i].trim();
     } else if (arg === "--invite") {
       opts.invite = true;
-    } else if (arg === "--prize-name" && argv[i + 1]?.trim()) {
+    } else if (arg === "--prize-name" && isValue(argv[i + 1])) {
       opts.prizeName = argv[++i].trim();
-    } else if (arg === "--stage" && argv[i + 1]) {
+    } else if (arg === "--stage" && isValue(argv[i + 1])) {
       opts.stage = argv[++i].trim();
-    } else if (arg === "--kv-id" && argv[i + 1]) {
+    } else if (arg === "--kv-id" && isValue(argv[i + 1])) {
       opts.kvId = argv[++i].trim();
-    } else if (arg === "--file" && argv[i + 1]) {
+    } else if (arg === "--file" && isValue(argv[i + 1])) {
       opts.file = argv[++i];
     } else if (arg === "--dry-run") {
       opts.dryRun = true;
@@ -91,6 +97,14 @@ export function parseArgs(argv) {
   }
   if ((opts.setPrize || opts.invite) && !argv.includes("--week")) {
     throw new Error("--set-prize and --invite need an explicit --week label.");
+  }
+  if (
+    [opts.invite, opts.setPrize, opts.listWinners].filter(Boolean).length > 1
+  ) {
+    throw new Error("Use only one of --invite, --set-prize or --list-winners.");
+  }
+  if (opts.prizeName && !opts.invite) {
+    throw new Error("--prize-name only works with --invite.");
   }
   if (opts.invite && !opts.prizeName) {
     throw new Error('--invite needs --prize-name, e.g. "1 year of Komoot".');
@@ -379,9 +393,9 @@ export async function runWinnerPick(
     if (!opts.dryRun) {
       await putKvValueJson(
         namespaceId,
-        `access:${opts.week}`,
+        `access:${email}`,
         {
-          email,
+          label: opts.week,
           hash: hashPassword(email, password),
           prizeName: opts.prizeName,
           createdAt: now.toISOString(),
@@ -404,14 +418,21 @@ export async function runWinnerPick(
     if (opts.file) {
       throw new Error("--set-prize cannot be used with --file.");
     }
-    if (!winners.some((w) => w.week === opts.week)) {
+    const winner = winners.find((w) => w.week === opts.week);
+    if (!winner) {
       throw new Error(`No winner is recorded for ${opts.week}.`);
     }
+    const email = winner.email.trim().toLowerCase();
+    const claim = await getKvValueJson(namespaceId, `claim:${opts.week}`, {
+      accountId,
+      apiToken,
+      fetchImpl,
+    });
     if (!opts.dryRun) {
       await putKvValueJson(
         namespaceId,
         `prize:${opts.week}`,
-        { text: opts.setPrize, updatedAt: now.toISOString() },
+        { email, text: opts.setPrize, updatedAt: now.toISOString() },
         { accountId, apiToken, fetchImpl },
       );
     }
@@ -420,6 +441,8 @@ export async function runWinnerPick(
       mode: "set-prize",
       week: opts.week,
       prize: opts.setPrize,
+      to: email,
+      instagram: claim?.email === email ? claim.instagram : null,
       persisted: !opts.dryRun,
     };
   }
@@ -430,16 +453,16 @@ export async function runWinnerPick(
       winners = await Promise.all(
         winners.map(async (winner) => {
           const [access, claim, prize] = await Promise.all([
-            getKvValueJson(namespaceId, `access:${winner.week}`, ctx),
+            getKvValueJson(namespaceId, `access:${winner.email}`, ctx),
             getKvValueJson(namespaceId, `claim:${winner.week}`, ctx),
             getKvValueJson(namespaceId, `prize:${winner.week}`, ctx),
           ]);
           return {
             ...winner,
-            invited: access?.email === winner.email,
+            invited: access?.label === winner.week,
             postedAt: claim?.email === winner.email ? claim.postedAt : null,
             instagram: claim?.email === winner.email ? claim.instagram : null,
-            prize: prize?.text ?? null,
+            prize: prize?.email === winner.email ? prize.text : null,
           };
         }),
       );
@@ -537,7 +560,7 @@ async function main() {
 
   if (result.mode === "set-prize") {
     console.log(
-      `Prize for ${result.week}: ${result.prize} (saved: ${result.persisted ? "yes" : "no, dry-run"})`,
+      `Voucher for ${result.week} (${result.to}, story ${result.instagram ? `@${result.instagram}` : "not posted"}): ${result.prize} (saved: ${result.persisted ? "yes" : "no, dry-run"})`,
     );
     return;
   }
