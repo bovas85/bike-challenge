@@ -11,9 +11,11 @@
  * Usage:
  *   node tools/pick-xmas-lottery-winner.mjs [--week 2026-W48] [--stage prod] [--dry-run] [--list-winners] [--force] [--json]
  *   node tools/pick-xmas-lottery-winner.mjs --file entries.json --dry-run
+ *   node tools/pick-xmas-lottery-winner.mjs --week 2026-W49 --invite --prize-name "1 year of Komoot"
+ *   node tools/pick-xmas-lottery-winner.mjs --week 2026-W49 --set-prize "Voucher code"
  */
 
-import { randomInt } from "node:crypto";
+import { createHash, randomInt } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -38,6 +40,12 @@ export function kvTitleForStage(stage = "prod") {
     : `bike-challenge-XmasLottery-${stage}`;
 }
 
+// A flag is never a value: an empty shell variable must not turn
+// `--set-prize $CODE --dry-run` into a live write of "--dry-run".
+function isValue(arg) {
+  return Boolean(arg?.trim()) && !arg.startsWith("--");
+}
+
 export function parseArgs(argv) {
   const opts = {
     week: getDefaultWeekLabel(),
@@ -47,18 +55,27 @@ export function parseArgs(argv) {
     dryRun: false,
     force: false,
     listWinners: false,
+    setPrize: null,
+    invite: false,
+    prizeName: null,
     json: false,
   };
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
-    if (arg === "--week" && argv[i + 1]) {
+    if (arg === "--week" && isValue(argv[i + 1])) {
       opts.week = argv[++i].trim();
-    } else if (arg === "--stage" && argv[i + 1]) {
+    } else if (arg === "--set-prize" && isValue(argv[i + 1])) {
+      opts.setPrize = argv[++i].trim();
+    } else if (arg === "--invite") {
+      opts.invite = true;
+    } else if (arg === "--prize-name" && isValue(argv[i + 1])) {
+      opts.prizeName = argv[++i].trim();
+    } else if (arg === "--stage" && isValue(argv[i + 1])) {
       opts.stage = argv[++i].trim();
-    } else if (arg === "--kv-id" && argv[i + 1]) {
+    } else if (arg === "--kv-id" && isValue(argv[i + 1])) {
       opts.kvId = argv[++i].trim();
-    } else if (arg === "--file" && argv[i + 1]) {
+    } else if (arg === "--file" && isValue(argv[i + 1])) {
       opts.file = argv[++i];
     } else if (arg === "--dry-run") {
       opts.dryRun = true;
@@ -77,6 +94,20 @@ export function parseArgs(argv) {
 
   if (!opts.week) {
     throw new Error("--week must be a non-empty label.");
+  }
+  if ((opts.setPrize || opts.invite) && !argv.includes("--week")) {
+    throw new Error("--set-prize and --invite need an explicit --week label.");
+  }
+  if (
+    [opts.invite, opts.setPrize, opts.listWinners].filter(Boolean).length > 1
+  ) {
+    throw new Error("Use only one of --invite, --set-prize or --list-winners.");
+  }
+  if (opts.prizeName && !opts.invite) {
+    throw new Error("--prize-name only works with --invite.");
+  }
+  if (opts.invite && !opts.prizeName) {
+    throw new Error('--invite needs --prize-name, e.g. "1 year of Komoot".');
   }
 
   return opts;
@@ -125,6 +156,43 @@ export function pickRandomWinner(
     totalEntries: uniqueEntries.length,
     excludedWinnersCount: uniqueEntries.length - eligible.length,
     eligiblePoolSize: eligible.length,
+  };
+}
+
+// No 0/O or 1/I/L, so the password survives being retyped from an email.
+const PASSWORD_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+export const WINNER_PAGE_URL = "https://thebikechallenge.cc/xmas-lottery-draw";
+
+export function generatePassword(randomIndexFn = (len) => randomInt(0, len)) {
+  const chars = Array.from(
+    { length: 12 },
+    () => PASSWORD_ALPHABET[randomIndexFn(PASSWORD_ALPHABET.length)],
+  ).join("");
+  return chars.match(/.{4}/g).join("-");
+}
+
+// Must match hashPassword() in server/utils/xmasLottery.ts.
+export function hashPassword(email, password) {
+  const normalized = password.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  return createHash("sha256").update(`${email}:${normalized}`).digest("hex");
+}
+
+export function winnerEmail({ prizeName, password }) {
+  return {
+    subject: "You won the Bike Challenge Xmas Lottery",
+    body: [
+      "Hi,",
+      "",
+      `You won this draw of our Xmas Lottery: ${prizeName}.`,
+      "",
+      `1. Open ${WINNER_PAGE_URL}`,
+      `2. Sign in with this email address and the password ${password}`,
+      "3. Share your win to your Instagram story and tag @bike.challenge",
+      "",
+      "Once we have seen your story, your voucher will appear on the same page.",
+      "",
+      "Alessandro and Nunziella",
+    ].join("\n"),
   };
 }
 
@@ -315,7 +383,90 @@ export async function runWinnerPick(
     ).filter(Boolean);
   }
 
+  if (opts.invite) {
+    const winner = winners.find((w) => w.week === opts.week);
+    if (opts.file || !winner) {
+      throw new Error(`No winner is recorded in KV for ${opts.week}.`);
+    }
+    const email = winner.email.trim().toLowerCase();
+    const password = generatePassword(randomIndexFn);
+    if (!opts.dryRun) {
+      await putKvValueJson(
+        namespaceId,
+        `access:${email}`,
+        {
+          label: opts.week,
+          hash: hashPassword(email, password),
+          prizeName: opts.prizeName,
+          createdAt: now.toISOString(),
+        },
+        { accountId, apiToken, fetchImpl },
+      );
+    }
+    return {
+      ok: true,
+      mode: "invite",
+      week: opts.week,
+      to: email,
+      password,
+      persisted: !opts.dryRun,
+      ...winnerEmail({ prizeName: opts.prizeName, password }),
+    };
+  }
+
+  if (opts.setPrize) {
+    if (opts.file) {
+      throw new Error("--set-prize cannot be used with --file.");
+    }
+    const winner = winners.find((w) => w.week === opts.week);
+    if (!winner) {
+      throw new Error(`No winner is recorded for ${opts.week}.`);
+    }
+    const email = winner.email.trim().toLowerCase();
+    const claim = await getKvValueJson(namespaceId, `claim:${opts.week}`, {
+      accountId,
+      apiToken,
+      fetchImpl,
+    });
+    if (!opts.dryRun) {
+      await putKvValueJson(
+        namespaceId,
+        `prize:${opts.week}`,
+        { email, text: opts.setPrize, updatedAt: now.toISOString() },
+        { accountId, apiToken, fetchImpl },
+      );
+    }
+    return {
+      ok: true,
+      mode: "set-prize",
+      week: opts.week,
+      prize: opts.setPrize,
+      to: email,
+      instagram: claim?.email === email ? claim.instagram : null,
+      persisted: !opts.dryRun,
+    };
+  }
+
   if (opts.listWinners) {
+    if (!opts.file) {
+      const ctx = { accountId, apiToken, fetchImpl };
+      winners = await Promise.all(
+        winners.map(async (winner) => {
+          const [access, claim, prize] = await Promise.all([
+            getKvValueJson(namespaceId, `access:${winner.email}`, ctx),
+            getKvValueJson(namespaceId, `claim:${winner.week}`, ctx),
+            getKvValueJson(namespaceId, `prize:${winner.week}`, ctx),
+          ]);
+          return {
+            ...winner,
+            invited: access?.label === winner.week,
+            postedAt: claim?.email === winner.email ? claim.postedAt : null,
+            instagram: claim?.email === winner.email ? claim.instagram : null,
+            prize: prize?.email === winner.email ? prize.text : null,
+          };
+        }),
+      );
+    }
     return {
       ok: true,
       mode: "list-winners",
@@ -372,7 +523,7 @@ async function main() {
   const opts = parseArgs(process.argv.slice(2));
   if (opts.help) {
     console.log(
-      "Usage: node tools/pick-xmas-lottery-winner.mjs [--week YYYY-Www] [--stage prod] [--dry-run] [--list-winners] [--force] [--file pool.json] [--json]",
+      "Usage: node tools/pick-xmas-lottery-winner.mjs [--week YYYY-Www] [--stage prod] [--dry-run] [--list-winners] [--invite --prize-name text] [--set-prize voucher] [--force] [--file pool.json] [--json]",
     );
     return;
   }
@@ -390,8 +541,27 @@ async function main() {
       return;
     }
     for (const w of result.winners) {
-      console.log(`- ${w.week}: ${w.email} (picked ${w.pickedAt || "n/a"})`);
+      console.log(
+        `- ${w.week}: ${w.email} (picked ${w.pickedAt || "n/a"}, invited ${w.invited ? "yes" : "no"}, story ${w.postedAt ? `${w.postedAt} @${w.instagram || "?"}` : "not posted"}, voucher ${w.prize || "not released"})`,
+      );
     }
+    return;
+  }
+
+  if (result.mode === "invite") {
+    console.log(
+      `Password for ${result.week} (saved: ${result.persisted ? "yes" : "no, dry-run"}). Running --invite again replaces it.`,
+    );
+    console.log(
+      `To: ${result.to}\nSubject: ${result.subject}\n\n${result.body}`,
+    );
+    return;
+  }
+
+  if (result.mode === "set-prize") {
+    console.log(
+      `Voucher for ${result.week} (${result.to}, story ${result.instagram ? `@${result.instagram}` : "not posted"}): ${result.prize} (saved: ${result.persisted ? "yes" : "no, dry-run"})`,
+    );
     return;
   }
 

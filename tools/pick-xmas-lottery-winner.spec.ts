@@ -3,13 +3,16 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
+  generatePassword,
   getDefaultWeekLabel,
+  hashPassword,
   kvTitleForStage,
   parseArgs,
   pickRandomWinner,
   PROD_LOTTERY_KV_TITLE,
   runWinnerPick,
 } from "./pick-xmas-lottery-winner.mjs";
+import { hashPassword as serverHash } from "../server/utils/xmasLottery";
 
 describe("pick-xmas-lottery-winner", () => {
   it("parses CLI flags and computes ISO week labels", () => {
@@ -232,5 +235,113 @@ describe("pick-xmas-lottery-winner", () => {
       email: "rider2@example.com",
       week: "2026-W48",
     });
+  });
+
+  it("saves a prize for a recorded winner and rejects unknown labels", async () => {
+    expect(() => parseArgs(["--set-prize", "Cap"])).toThrow("--week");
+
+    const writes: { url: string; body: string }[] = [];
+    const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === "PUT") {
+        writes.push({ url, body: String(init.body) });
+      }
+      const body = url.includes("/keys?")
+        ? {
+            success: true,
+            result: url.includes("winner") ? [{ name: "winner:2026-W49" }] : [],
+          }
+        : { success: true, email: "alice@example.com" };
+      return new Response(JSON.stringify(body));
+    });
+    const deps = {
+      accountId: "acc",
+      apiToken: "token",
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    };
+    const opts = parseArgs(["--week", "2026-W49", "--set-prize", "Cap"]);
+
+    await expect(
+      runWinnerPick({ ...opts, kvId: "ns" }, deps),
+    ).resolves.toMatchObject({ mode: "set-prize", persisted: true });
+    expect(writes).toHaveLength(1);
+    expect(writes[0]!.url).toContain("prize%3A2026-W49");
+    expect(JSON.parse(writes[0]!.body).text).toBe("Cap");
+
+    await expect(
+      runWinnerPick({ ...opts, kvId: "ns", week: "2026-W50" }, deps),
+    ).rejects.toThrow("No winner is recorded");
+    expect(writes).toHaveLength(1);
+  });
+
+  it("refuses commands that could draw or write by accident", () => {
+    const week = ["--week", "2026-W49"];
+    expect(() => parseArgs([...week, "--set-prize", "--dry-run"])).toThrow(
+      "Unknown or incomplete",
+    );
+    expect(() => parseArgs(["--week", "--invite"])).toThrow(
+      "Unknown or incomplete",
+    );
+    expect(() => parseArgs([...week, "--prize-name", "Cap"])).toThrow(
+      "only works with --invite",
+    );
+    expect(() =>
+      parseArgs([...week, "--set-prize", "Cap", "--list-winners"]),
+    ).toThrow("only one of");
+  });
+
+  it("creates a winner password and stores only its hash", async () => {
+    expect(() => parseArgs(["--invite", "--week", "2026-W49"])).toThrow(
+      "--prize-name",
+    );
+    expect(generatePassword(() => 0)).toBe("AAAA-AAAA-AAAA");
+    expect(hashPassword("a@b.com", "abcd-efgh")).toBe(
+      await serverHash("a@b.com", "ABCD EFGH"),
+    );
+
+    const writes: string[] = [];
+    const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === "PUT") writes.push(String(init.body));
+      const body = url.includes("/keys?")
+        ? {
+            success: true,
+            result: url.includes("winner") ? [{ name: "winner:2026-W49" }] : [],
+          }
+        : { success: true, email: "alice@example.com" };
+      return new Response(JSON.stringify(body));
+    });
+    const opts = parseArgs([
+      "--week",
+      "2026-W49",
+      "--invite",
+      "--prize-name",
+      "1 year of Komoot",
+    ]);
+    const result = await runWinnerPick(
+      { ...opts, kvId: "ns" },
+      {
+        accountId: "acc",
+        apiToken: "token",
+        fetchImpl: fetchImpl as unknown as typeof fetch,
+      },
+    );
+
+    expect(result).toMatchObject({ mode: "invite", to: "alice@example.com" });
+    const { password, body } = result as { password: string; body: string };
+    expect(body).toContain(password);
+    expect(writes).toHaveLength(1);
+    expect(JSON.parse(writes[0]!).label).toBe("2026-W49");
+    await runWinnerPick(
+      { ...opts, kvId: "ns", dryRun: true },
+      {
+        accountId: "acc",
+        apiToken: "token",
+        fetchImpl: fetchImpl as unknown as typeof fetch,
+      },
+    );
+    expect(writes).toHaveLength(1);
+    expect(writes[0]).not.toContain(password);
+    expect(JSON.parse(writes[0]!).hash).toBe(
+      hashPassword("alice@example.com", password),
+    );
   });
 });
