@@ -452,14 +452,16 @@ export async function runWinnerPick(
       const ctx = { accountId, apiToken, fetchImpl };
       winners = await Promise.all(
         winners.map(async (winner) => {
-          const [access, claim, prize] = await Promise.all([
+          const [access, claim, prize, seen] = await Promise.all([
             getKvValueJson(namespaceId, `access:${winner.email}`, ctx),
             getKvValueJson(namespaceId, `claim:${winner.week}`, ctx),
             getKvValueJson(namespaceId, `prize:${winner.week}`, ctx),
+            getKvValueJson(namespaceId, `seen:${winner.week}`, ctx),
           ]);
           return {
             ...winner,
             invited: access?.label === winner.week,
+            signIns: seen?.email === winner.email ? seen : null,
             postedAt: claim?.email === winner.email ? claim.postedAt : null,
             instagram: claim?.email === winner.email ? claim.instagram : null,
             prize: prize?.email === winner.email ? prize.text : null,
@@ -518,6 +520,12 @@ export async function runWinnerPick(
   };
 }
 
+export function describeSignIns(signIns) {
+  return signIns
+    ? `signed in ${signIns.count}x (first ${signIns.firstAt}, last ${signIns.lastAt})`
+    : "no sign-in recorded";
+}
+
 async function main() {
   loadDotEnvIfPresent();
   const opts = parseArgs(process.argv.slice(2));
@@ -542,7 +550,7 @@ async function main() {
     }
     for (const w of result.winners) {
       console.log(
-        `- ${w.week}: ${w.email} (picked ${w.pickedAt || "n/a"}, invited ${w.invited ? "yes" : "no"}, story ${w.postedAt ? `${w.postedAt} @${w.instagram || "?"}` : "not posted"}, voucher ${w.prize || "not released"})`,
+        `- ${w.week}: ${w.email} (picked ${w.pickedAt || "n/a"}, invited ${w.invited ? "yes" : "no"}, ${describeSignIns(w.signIns)}, story ${w.postedAt ? `${w.postedAt} @${w.instagram || "?"}` : "not posted"}, voucher ${w.prize || "not released"})`,
       );
     }
     return;

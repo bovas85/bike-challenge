@@ -3,7 +3,8 @@ import type { H3Event } from "h3";
 /**
  * Shared helpers for the Xmas Lottery winner area. KV layout: `entry:<email>`,
  * `winner:<label>`, `access:<email>` (label, password hash and prize name),
- * `claim:<label>` (story posted) and `prize:<label>` (voucher, once released).
+ * `claim:<label>` (story posted), `prize:<label>` (voucher, once released) and
+ * `seen:<label>` (when the winner signed in).
  * Labels look like `2026-W49`, with `2026-W49-2` for extra winners that week.
  */
 export interface LotteryDrawKv {
@@ -120,6 +121,37 @@ export async function authenticateWinner(
     (w) => w.label === access.label && w.email === email,
   );
   return winner ? { winner, winners, access } : null;
+}
+
+/**
+ * Notes that a winner signed in, so the owner can tell whether the invite
+ * arrived. It must never stand between a winner and their prize.
+ */
+export async function recordSignIn(
+  kv: LotteryDrawKv,
+  winner: LotteryWinner,
+  now = new Date(),
+) {
+  try {
+    const key = `seen:${winner.label}`;
+    const stored = await readJson<{
+      email?: string;
+      firstAt?: string;
+      count?: number;
+    }>(kv, key);
+    const previous = stored?.email === winner.email ? stored : null;
+    await kv.put(
+      key,
+      JSON.stringify({
+        email: winner.email,
+        firstAt: previous?.firstAt ?? now.toISOString(),
+        lastAt: now.toISOString(),
+        count: (previous?.count ?? 0) + 1,
+      }),
+    );
+  } catch (error) {
+    console.warn("Xmas Lottery sign-in was not recorded", error);
+  }
 }
 
 /**

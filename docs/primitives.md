@@ -37,7 +37,8 @@ list in the same PR.
   namespaces to Cloudflare Workers (production + PR deploy previews), and picks
   non-repeating weekly lottery winners via CLI. Winners sign in with a
   CLI-issued password (`--invite`), and the CLI releases each voucher
-  (`--set-prize`) without a redeploy.
+  (`--set-prize`) without a redeploy. Successful sign-ins are noted under
+  `seen:<label>` and shown by `--list-winners`.
 - **adrs:**
   - [`docs/adr/0003-hosting-and-branch-boundaries.md`](adr/0003-hosting-and-branch-boundaries.md)
 
