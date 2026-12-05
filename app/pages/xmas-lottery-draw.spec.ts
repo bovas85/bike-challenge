@@ -110,6 +110,36 @@ describe("XmasLotteryDrawPage (/xmas-lottery-draw)", () => {
     wrapper.unmount();
   });
 
+  it.each([
+    ["https://example.com/redeem?code=abc", true],
+    ["javascript:alert(1)", false],
+    ["Use https://example.com", false],
+  ])(
+    "turns only a bare https voucher into a button: %s",
+    async (value, link) => {
+      released = value;
+      vi.spyOn(window, "matchMedia").mockReturnValue({
+        matches: true,
+      } as MediaQueryList);
+      const wrapper = await signIn();
+      await vi.waitFor(() =>
+        expect(wrapper.find(".draw-stage").exists()).toBe(true),
+      );
+      await wrapper.find("button.draw-stage__button").trigger("click");
+
+      const anchor = wrapper.find("a.winner-page__link");
+      expect(anchor.exists()).toBe(link);
+      if (link) {
+        expect(anchor.attributes("href")).toBe(value);
+        expect(anchor.attributes("rel")).toBe("noopener noreferrer");
+        expect(wrapper.find(".winner-page__code").text()).toBe("abc");
+      } else {
+        expect(wrapper.find(".winner-page__code").text()).toBe(value);
+      }
+      wrapper.unmount();
+    },
+  );
+
   it("builds a story image and opens the share sheet", async () => {
     const context = {
       fillRect: vi.fn(),

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { useHead } from "#imports";
 import DrawStage from "~/components/xmas-lottery/DrawStage.vue";
 import StoryShare from "~/components/xmas-lottery/StoryShare.vue";
@@ -21,6 +21,20 @@ const area = ref<WinnerArea | null>(null);
 const revealed = ref(false);
 const isSubmitting = ref(false);
 const errorMessage = ref("");
+
+// Only a bare https address becomes a button; codes and notes stay as text.
+const voucherLink = computed(() =>
+  /^https:\/\/\S+$/i.test(area.value?.voucher ?? "")
+    ? area.value!.voucher!
+    : "",
+);
+
+// Redeem links usually carry the code too, so show it for typing in by hand.
+const linkCode = computed(() =>
+  voucherLink.value
+    ? new URLSearchParams(voucherLink.value.split("?")[1]).get("code")
+    : null,
+);
 
 async function request(posted: boolean) {
   errorMessage.value = "";
@@ -126,7 +140,20 @@ useHead({
       <div class="winner-card winner-page__voucher">
         <template v-if="area.voucher">
           <h2 class="winner-card__heading">Your voucher</h2>
-          <p class="winner-page__code">{{ area.voucher }}</p>
+          <a
+            v-if="voucherLink"
+            :href="voucherLink"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="bc-btn bc-btn--amber-dark winner-card__button winner-page__link"
+          >
+            Open your voucher
+          </a>
+          <p v-else class="winner-page__code">{{ area.voucher }}</p>
+          <template v-if="linkCode">
+            <p class="winner-card__text">Your code, if you are asked for it:</p>
+            <p class="winner-page__code">{{ linkCode }}</p>
+          </template>
           <p class="winner-card__text">{{ area.prizeName }}. Enjoy the ride!</p>
         </template>
 
@@ -212,6 +239,12 @@ useHead({
 
   &__claim {
     padding: 48px 20px 80px;
+  }
+
+  &__link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
   }
 
   &__code {
