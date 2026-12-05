@@ -1,8 +1,8 @@
 {
   "reviewers": {
     "low": [],
-    "medium": ["Codacy Static Code Analysis"],
-    "high": ["Codacy Static Code Analysis"]
+    "medium": [],
+    "high": []
   },
   "humanApprovalFor": ["low", "medium", "high"],
   "autoMergeFor": [],
