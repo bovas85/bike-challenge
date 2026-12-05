@@ -9,6 +9,7 @@ import {
   buildDrawPool,
   getLotteryKv,
   readJson,
+  recordSignIn,
 } from "../../utils/xmasLottery";
 
 type WinnerBody = Partial<
@@ -49,6 +50,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const { winner, winners, access } = match;
+  await recordSignIn(kv, winner);
   // Claims and vouchers only count for the person they were written for, so
   // nothing carries over to a new winner after a forced re-draw.
   const prize = await readJson<{ email?: string; text?: string }>(

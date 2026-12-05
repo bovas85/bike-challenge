@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
+  describeSignIns,
   generatePassword,
   getDefaultWeekLabel,
   hashPassword,
@@ -271,6 +272,13 @@ describe("pick-xmas-lottery-winner", () => {
       runWinnerPick({ ...opts, kvId: "ns", week: "2026-W50" }, deps),
     ).rejects.toThrow("No winner is recorded");
     expect(writes).toHaveLength(1);
+  });
+
+  it("describes whether a winner has signed in", () => {
+    expect(describeSignIns(null)).toBe("no sign-in recorded");
+    expect(describeSignIns({ count: 2, firstAt: "a", lastAt: "b" })).toBe(
+      "signed in 2x (first a, last b)",
+    );
   });
 
   it("refuses commands that could draw or write by accident", () => {

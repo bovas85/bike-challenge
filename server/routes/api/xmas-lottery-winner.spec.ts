@@ -52,6 +52,9 @@ async function fakeEvent() {
   return { event, kv, store };
 }
 
+const writesExceptSignIns = (kv: { put: { mock: { calls: string[][] } } }) =>
+  kv.put.mock.calls.filter(([key]) => !key!.startsWith("seen:"));
+
 async function send(event: H3Event, body: Record<string, unknown>) {
   const { readBody } = await import("h3");
   vi.mocked(readBody).mockResolvedValueOnce(body);
@@ -86,7 +89,7 @@ describe("POST /api/xmas-lottery-winner", () => {
       },
     });
     expect(JSON.stringify(result)).not.toContain("@");
-    expect(kv.put).not.toHaveBeenCalled();
+    expect(writesExceptSignIns(kv)).toEqual([]);
   });
 
   it("rejects everyone else with the same 401", async () => {
@@ -125,7 +128,7 @@ describe("POST /api/xmas-lottery-winner", () => {
     await expect(
       send(event, { ...valid, posted: true }),
     ).resolves.toMatchObject({ voucher: "KOMOOT-123" });
-    expect(kv.put).toHaveBeenCalledTimes(1);
+    expect(writesExceptSignIns(kv)).toHaveLength(1);
   });
 
   it("never hands a re-drawn winner the previous voucher or claim", async () => {
@@ -160,5 +163,21 @@ describe("POST /api/xmas-lottery-winner", () => {
     await send(event, { ...valid, posted: true, instagram: "typo" });
     await send(event, { ...valid, posted: true, instagram: "fixed" });
     expect(JSON.parse(store.get("claim:2026-W49-2")!).instagram).toBe("fixed");
+  });
+
+  it("records sign-ins without ever blocking one", async () => {
+    const { event, kv, store } = await fakeEvent();
+    await send(event, valid);
+    const first = JSON.parse(store.get("seen:2026-W49-2")!);
+    await send(event, valid);
+    expect(JSON.parse(store.get("seen:2026-W49-2")!)).toMatchObject({
+      email: "alice@example.com",
+      firstAt: first.firstAt,
+      count: 2,
+    });
+
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    kv.put.mockRejectedValue(new Error("quota"));
+    await expect(send(event, valid)).resolves.toMatchObject({ ok: true });
   });
 });
