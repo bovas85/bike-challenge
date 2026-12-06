@@ -6,7 +6,9 @@ import {
 } from "h3";
 
 interface LotteryEntryBody {
+  name?: string;
   email?: string;
+  community?: string;
 }
 
 interface LotteryKvBinding {
@@ -14,7 +16,13 @@ interface LotteryKvBinding {
   put: (key: string, value: string) => Promise<void>;
 }
 
+export const LOTTERY_COMMUNITIES = [
+  "Bike Challenge Community",
+  "Cycling Culture Club",
+] as const;
+
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MAX_NAME_LENGTH = 120;
 const MAX_EMAIL_LENGTH = 254;
 const MAX_KV_KEY_BYTES = 512;
 const textEncoder = new TextEncoder();
@@ -29,10 +37,19 @@ export function resetDevLotteryEntries() {
 
 export default defineEventHandler(async (event) => {
   const body = (await readBody<LotteryEntryBody>(event)) || {};
+  const name = String(body.name || "").trim();
   const email = String(body.email || "")
     .trim()
     .toLowerCase();
+  const community = String(body.community || "").trim();
   const entryKey = `entry:${email}`;
+
+  if (!name || name.length > MAX_NAME_LENGTH) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: "Your name is required.",
+    });
+  }
 
   if (
     !email ||
@@ -43,6 +60,17 @@ export default defineEventHandler(async (event) => {
     throw createError({
       statusCode: 400,
       statusMessage: "A valid email address is required.",
+    });
+  }
+
+  if (
+    !LOTTERY_COMMUNITIES.includes(
+      community as (typeof LOTTERY_COMMUNITIES)[number],
+    )
+  ) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: "Please select a valid community.",
     });
   }
 
@@ -74,7 +102,9 @@ export default defineEventHandler(async (event) => {
   }
 
   const record = {
+    name,
     email,
+    community,
     submittedAt: new Date().toISOString(),
   };
   const serialized = JSON.stringify(record);

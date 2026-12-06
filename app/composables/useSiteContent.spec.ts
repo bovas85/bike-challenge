@@ -76,6 +76,9 @@ describe("useSiteContent", () => {
     expect(normalized?.modal.subtitle).toBe(
       fallbackContent.xmasLottery.modal.subtitle,
     );
+    expect(normalized?.modal.communityOptions).toEqual(
+      fallbackContent.xmasLottery.modal.communityOptions,
+    );
     expect(normalized?.prizes).toHaveLength(1);
     expect(normalized?.prizes[0]?.title).toBe(
       fallbackContent.xmasLottery.prizes[0]!.title,

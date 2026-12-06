@@ -17,9 +17,23 @@ describe("POST /api/xmas-lottery", () => {
     vi.clearAllMocks();
   });
 
-  it("rejects missing, invalid, or oversized UTF-8 email addresses", async () => {
+  it("rejects missing name, invalid email, oversized UTF-8 email, or invalid community", async () => {
     const { readBody } = await import("h3");
-    vi.mocked(readBody).mockResolvedValueOnce({ email: "not-an-email" });
+    vi.mocked(readBody).mockResolvedValueOnce({
+      name: "   ",
+      email: "rider@example.com",
+      community: "Bike Challenge Community",
+    });
+
+    await expect(
+      handler({ context: {} } as unknown as H3Event),
+    ).rejects.toMatchObject({ statusCode: 400 });
+
+    vi.mocked(readBody).mockResolvedValueOnce({
+      name: "Rider",
+      email: "not-an-email",
+      community: "Bike Challenge Community",
+    });
 
     await expect(
       handler({ context: {} } as unknown as H3Event),
@@ -27,14 +41,25 @@ describe("POST /api/xmas-lottery", () => {
 
     const multiByteLocal = "€".repeat(200);
     vi.mocked(readBody).mockResolvedValueOnce({
+      name: "Rider",
       email: `${multiByteLocal}@example.com`,
+      community: "Bike Challenge Community",
+    });
+    await expect(
+      handler({ context: {} } as unknown as H3Event),
+    ).rejects.toMatchObject({ statusCode: 400 });
+
+    vi.mocked(readBody).mockResolvedValueOnce({
+      name: "Rider",
+      email: "rider@example.com",
+      community: "Unknown Club",
     });
     await expect(
       handler({ context: {} } as unknown as H3Event),
     ).rejects.toMatchObject({ statusCode: 400 });
   });
 
-  it("normalizes email, persists to Cloudflare KV XMAS_LOTTERY, and blocks duplicates", async () => {
+  it("normalizes name and email, persists to Cloudflare KV XMAS_LOTTERY, and blocks duplicates", async () => {
     const { readBody } = await import("h3");
     const store = new Map<string, string>();
     const kv = {
@@ -48,7 +73,9 @@ describe("POST /api/xmas-lottery", () => {
     } as unknown as H3Event;
 
     vi.mocked(readBody).mockResolvedValueOnce({
+      name: "  Alex Rider  ",
       email: "  Rider@Example.COM ",
+      community: "Bike Challenge Community",
     });
     const res = await handler(event);
 
@@ -56,11 +83,17 @@ describe("POST /api/xmas-lottery", () => {
     expect(kv.put).toHaveBeenCalledTimes(1);
     expect(res).toMatchObject({
       ok: true,
-      entry: { email: "rider@example.com" },
+      entry: {
+        name: "Alex Rider",
+        email: "rider@example.com",
+        community: "Bike Challenge Community",
+      },
     });
 
     vi.mocked(readBody).mockResolvedValueOnce({
+      name: "Alex Rider",
       email: "rider@example.com",
+      community: "Cycling Culture Club",
     });
     await expect(handler(event)).rejects.toMatchObject({ statusCode: 409 });
     expect(kv.put).toHaveBeenCalledTimes(1);
@@ -70,12 +103,22 @@ describe("POST /api/xmas-lottery", () => {
     const { readBody } = await import("h3");
     const event = { context: {} } as unknown as H3Event;
 
-    vi.mocked(readBody).mockResolvedValueOnce({ email: "Alex@Test.co.uk" });
+    vi.mocked(readBody).mockResolvedValueOnce({
+      name: "Alex",
+      email: "Alex@Test.co.uk",
+      community: "Cycling Culture Club",
+    });
     const first = await handler(event);
     expect(first.ok).toBe(true);
+    expect(first.entry.name).toBe("Alex");
     expect(first.entry.email).toBe("alex@test.co.uk");
+    expect(first.entry.community).toBe("Cycling Culture Club");
 
-    vi.mocked(readBody).mockResolvedValueOnce({ email: "alex@test.co.uk" });
+    vi.mocked(readBody).mockResolvedValueOnce({
+      name: "Alex",
+      email: "alex@test.co.uk",
+      community: "Cycling Culture Club",
+    });
     await expect(handler(event)).rejects.toMatchObject({ statusCode: 409 });
   });
 });

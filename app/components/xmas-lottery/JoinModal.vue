@@ -16,14 +16,17 @@ const emit = defineEmits<{
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_EMAIL_LENGTH = 254;
+const MAX_NAME_LENGTH = 120;
 
+const name = ref("");
 const email = ref("");
+const community = ref("");
 const isSubmitting = ref(false);
 const errorMessage = ref("");
 const alreadyEntered = ref(false);
 const hasSucceeded = ref(false);
 const dialogRef = ref<HTMLElement | null>(null);
-const emailInput = ref<HTMLInputElement | null>(null);
+const nameInput = ref<HTMLInputElement | null>(null);
 const doneButton = ref<HTMLButtonElement | null>(null);
 let previouslyFocusedElement: HTMLElement | null = null;
 
@@ -38,7 +41,7 @@ function getFocusableElements(): HTMLElement[] {
   if (!dialogRef.value) return [];
   return Array.from(
     dialogRef.value.querySelectorAll<HTMLElement>(
-      'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      'button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
     ),
   );
 }
@@ -85,7 +88,7 @@ watch(
       document.body.style.overflow = "hidden";
       window.addEventListener("keydown", handleKeydown);
       await nextTick();
-      emailInput.value?.focus();
+      nameInput.value?.focus();
     } else {
       document.body.style.overflow = "";
       window.removeEventListener("keydown", handleKeydown);
@@ -106,6 +109,12 @@ async function handleSubmit() {
   errorMessage.value = "";
   alreadyEntered.value = false;
 
+  const normalizedName = name.value.trim();
+  if (!normalizedName || normalizedName.length > MAX_NAME_LENGTH) {
+    errorMessage.value = "Please enter your name.";
+    return;
+  }
+
   const normalizedEmail = email.value.trim().toLowerCase();
   if (
     !normalizedEmail ||
@@ -116,15 +125,30 @@ async function handleSubmit() {
     return;
   }
 
+  const selectedCommunity = community.value.trim();
+  if (
+    !selectedCommunity ||
+    !props.modal.communityOptions.includes(selectedCommunity)
+  ) {
+    errorMessage.value = "Please select where you are joining from.";
+    return;
+  }
+
   isSubmitting.value = true;
 
   try {
     await $fetch(Config.api.xmasLotteryEnter, {
       method: "POST",
-      body: { email: normalizedEmail },
+      body: {
+        name: normalizedName,
+        email: normalizedEmail,
+        community: selectedCommunity,
+      },
     });
     hasSucceeded.value = true;
+    name.value = "";
     email.value = "";
+    community.value = "";
     await nextTick();
     doneButton.value?.focus();
   } catch (err: unknown) {
@@ -207,16 +231,32 @@ async function handleSubmit() {
         <form
           class="xmas-modal__form"
           novalidate
-          aria-label="Xmas Lottery email entry"
+          aria-label="Xmas Lottery entry"
           @submit.prevent="handleSubmit"
         >
+          <div class="xmas-modal__field">
+            <label for="xmas-lottery-name" class="xmas-modal__label">
+              {{ modal.nameLabel }}
+            </label>
+            <input
+              id="xmas-lottery-name"
+              ref="nameInput"
+              v-model="name"
+              type="text"
+              name="name"
+              autocomplete="name"
+              class="xmas-modal__input"
+              :placeholder="modal.namePlaceholder"
+              required
+            />
+          </div>
+
           <div class="xmas-modal__field">
             <label for="xmas-lottery-email" class="xmas-modal__label">
               {{ modal.emailLabel }}
             </label>
             <input
               id="xmas-lottery-email"
-              ref="emailInput"
               v-model="email"
               type="email"
               name="email"
@@ -226,6 +266,31 @@ async function handleSubmit() {
               :placeholder="modal.emailPlaceholder"
               required
             />
+          </div>
+
+          <div class="xmas-modal__field">
+            <label for="xmas-lottery-community" class="xmas-modal__label">
+              {{ modal.communityLabel }}
+            </label>
+            <select
+              id="xmas-lottery-community"
+              v-model="community"
+              name="community"
+              class="xmas-modal__input xmas-modal__select"
+              :class="{ 'xmas-modal__select--placeholder': !community }"
+              required
+            >
+              <option value="" disabled>
+                {{ modal.communityPlaceholder }}
+              </option>
+              <option
+                v-for="option in modal.communityOptions"
+                :key="option"
+                :value="option"
+              >
+                {{ option }}
+              </option>
+            </select>
           </div>
 
           <p
@@ -374,6 +439,20 @@ async function handleSubmit() {
     &:focus {
       background-color: $white;
       border-color: $amber;
+    }
+  }
+
+  &__select {
+    appearance: none;
+    padding-right: 40px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='M4 6L8 10L12 6' stroke='%23121212' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 14px center;
+    background-size: 16px 16px;
+    cursor: pointer;
+
+    &--placeholder {
+      color: $muted-dark;
     }
   }
 
