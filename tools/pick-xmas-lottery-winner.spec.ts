@@ -272,6 +272,19 @@ describe("pick-xmas-lottery-winner", () => {
       runWinnerPick({ ...opts, kvId: "ns", week: "2026-W50" }, deps),
     ).rejects.toThrow("No winner is recorded");
     expect(writes).toHaveLength(1);
+
+    const stagedOpts = parseArgs([
+      "--week",
+      "2026-W49",
+      "--stage-prize",
+      "STAGED-CODE",
+    ]);
+    await expect(
+      runWinnerPick({ ...stagedOpts, kvId: "ns" }, deps),
+    ).resolves.toMatchObject({ mode: "stage-prize", persisted: true });
+    expect(writes).toHaveLength(2);
+    expect(writes[1]!.url).toContain("queued_prize%3A2026-W49");
+    expect(JSON.parse(writes[1]!.body).text).toBe("STAGED-CODE");
   });
 
   it("describes whether a winner has signed in", () => {

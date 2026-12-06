@@ -31,6 +31,7 @@ const ROUTES = [
   { name: "event", path: "/event" },
   { name: "xmas-lottery", path: "/xmas-lottery" },
   { name: "xmas-lottery-draw", path: "/xmas-lottery-draw" },
+  { name: "xmas-lottery-approve", path: "/xmas-lottery-approve" },
 ];
 
 const browser = await chromium.launch({ headless: true });

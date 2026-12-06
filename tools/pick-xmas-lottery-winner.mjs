@@ -12,6 +12,7 @@
  *   node tools/pick-xmas-lottery-winner.mjs [--week 2026-W48] [--stage prod] [--dry-run] [--list-winners] [--force] [--json]
  *   node tools/pick-xmas-lottery-winner.mjs --file entries.json --dry-run
  *   node tools/pick-xmas-lottery-winner.mjs --week 2026-W49 --invite --prize-name "1 year of Komoot"
+ *   node tools/pick-xmas-lottery-winner.mjs --week 2026-W49 --stage-prize "Voucher code"
  *   node tools/pick-xmas-lottery-winner.mjs --week 2026-W49 --set-prize "Voucher code"
  */
 
@@ -56,6 +57,7 @@ export function parseArgs(argv) {
     force: false,
     listWinners: false,
     setPrize: null,
+    stagePrize: null,
     invite: false,
     prizeName: null,
     json: false,
@@ -67,6 +69,8 @@ export function parseArgs(argv) {
       opts.week = argv[++i].trim();
     } else if (arg === "--set-prize" && isValue(argv[i + 1])) {
       opts.setPrize = argv[++i].trim();
+    } else if (arg === "--stage-prize" && isValue(argv[i + 1])) {
+      opts.stagePrize = argv[++i].trim();
     } else if (arg === "--invite") {
       opts.invite = true;
     } else if (arg === "--prize-name" && isValue(argv[i + 1])) {
@@ -95,13 +99,22 @@ export function parseArgs(argv) {
   if (!opts.week) {
     throw new Error("--week must be a non-empty label.");
   }
-  if ((opts.setPrize || opts.invite) && !argv.includes("--week")) {
-    throw new Error("--set-prize and --invite need an explicit --week label.");
+  if (
+    (opts.setPrize || opts.stagePrize || opts.invite) &&
+    !argv.includes("--week")
+  ) {
+    throw new Error(
+      "--set-prize, --stage-prize and --invite need an explicit --week label.",
+    );
   }
   if (
-    [opts.invite, opts.setPrize, opts.listWinners].filter(Boolean).length > 1
+    [opts.invite, opts.setPrize, opts.stagePrize, opts.listWinners].filter(
+      Boolean,
+    ).length > 1
   ) {
-    throw new Error("Use only one of --invite, --set-prize or --list-winners.");
+    throw new Error(
+      "Use only one of --invite, --set-prize, --stage-prize or --list-winners.",
+    );
   }
   if (opts.prizeName && !opts.invite) {
     throw new Error("--prize-name only works with --invite.");
@@ -414,9 +427,15 @@ export async function runWinnerPick(
     };
   }
 
-  if (opts.setPrize) {
+  const prizeWrite = opts.setPrize
+    ? { mode: "set-prize", prefix: "prize", text: opts.setPrize }
+    : opts.stagePrize
+      ? { mode: "stage-prize", prefix: "queued_prize", text: opts.stagePrize }
+      : null;
+
+  if (prizeWrite) {
     if (opts.file) {
-      throw new Error("--set-prize cannot be used with --file.");
+      throw new Error(`--${prizeWrite.mode} cannot be used with --file.`);
     }
     const winner = winners.find((w) => w.week === opts.week);
     if (!winner) {
@@ -431,18 +450,19 @@ export async function runWinnerPick(
     if (!opts.dryRun) {
       await putKvValueJson(
         namespaceId,
-        `prize:${opts.week}`,
-        { email, text: opts.setPrize, updatedAt: now.toISOString() },
+        `${prizeWrite.prefix}:${opts.week}`,
+        { email, text: prizeWrite.text, updatedAt: now.toISOString() },
         { accountId, apiToken, fetchImpl },
       );
     }
     return {
       ok: true,
-      mode: "set-prize",
+      mode: prizeWrite.mode,
       week: opts.week,
-      prize: opts.setPrize,
+      prize: prizeWrite.text,
       to: email,
       instagram: claim?.email === email ? claim.instagram : null,
+      storyUrl: claim?.email === email ? (claim.storyUrl ?? null) : null,
       persisted: !opts.dryRun,
     };
   }
@@ -452,9 +472,10 @@ export async function runWinnerPick(
       const ctx = { accountId, apiToken, fetchImpl };
       winners = await Promise.all(
         winners.map(async (winner) => {
-          const [access, claim, prize, seen] = await Promise.all([
+          const [access, claim, queuedPrize, prize, seen] = await Promise.all([
             getKvValueJson(namespaceId, `access:${winner.email}`, ctx),
             getKvValueJson(namespaceId, `claim:${winner.week}`, ctx),
+            getKvValueJson(namespaceId, `queued_prize:${winner.week}`, ctx),
             getKvValueJson(namespaceId, `prize:${winner.week}`, ctx),
             getKvValueJson(namespaceId, `seen:${winner.week}`, ctx),
           ]);
@@ -464,6 +485,10 @@ export async function runWinnerPick(
             signIns: seen?.email === winner.email ? seen : null,
             postedAt: claim?.email === winner.email ? claim.postedAt : null,
             instagram: claim?.email === winner.email ? claim.instagram : null,
+            storyUrl:
+              claim?.email === winner.email ? (claim.storyUrl ?? null) : null,
+            queuedPrize:
+              queuedPrize?.email === winner.email ? queuedPrize.text : null,
             prize: prize?.email === winner.email ? prize.text : null,
           };
         }),
@@ -531,7 +556,7 @@ async function main() {
   const opts = parseArgs(process.argv.slice(2));
   if (opts.help) {
     console.log(
-      "Usage: node tools/pick-xmas-lottery-winner.mjs [--week YYYY-Www] [--stage prod] [--dry-run] [--list-winners] [--invite --prize-name text] [--set-prize voucher] [--force] [--file pool.json] [--json]",
+      "Usage: node tools/pick-xmas-lottery-winner.mjs [--week YYYY-Www] [--stage prod] [--dry-run] [--list-winners] [--invite --prize-name text] [--stage-prize voucher] [--set-prize voucher] [--force] [--file pool.json] [--json]",
     );
     return;
   }
@@ -549,8 +574,16 @@ async function main() {
       return;
     }
     for (const w of result.winners) {
+      const storyInfo = w.postedAt
+        ? `${w.postedAt}${w.storyUrl ? ` ${w.storyUrl}` : ""}${w.instagram ? ` @${w.instagram}` : ""}`
+        : "not posted";
+      const prizeInfo = w.prize
+        ? w.prize
+        : w.queuedPrize
+          ? `staged (${w.queuedPrize})`
+          : "not released";
       console.log(
-        `- ${w.week}: ${w.email} (picked ${w.pickedAt || "n/a"}, invited ${w.invited ? "yes" : "no"}, ${describeSignIns(w.signIns)}, story ${w.postedAt ? `${w.postedAt} @${w.instagram || "?"}` : "not posted"}, voucher ${w.prize || "not released"})`,
+        `- ${w.week}: ${w.email} (picked ${w.pickedAt || "n/a"}, invited ${w.invited ? "yes" : "no"}, ${describeSignIns(w.signIns)}, story ${storyInfo}, voucher ${prizeInfo})`,
       );
     }
     return;
@@ -566,9 +599,10 @@ async function main() {
     return;
   }
 
-  if (result.mode === "set-prize") {
+  if (result.mode === "set-prize" || result.mode === "stage-prize") {
+    const label = result.mode === "stage-prize" ? "Staged voucher" : "Voucher";
     console.log(
-      `Voucher for ${result.week} (${result.to}, story ${result.instagram ? `@${result.instagram}` : "not posted"}): ${result.prize} (saved: ${result.persisted ? "yes" : "no, dry-run"})`,
+      `${label} for ${result.week} (${result.to}, story ${result.storyUrl || (result.instagram ? `@${result.instagram}` : "not posted")}): ${result.prize} (saved: ${result.persisted ? "yes" : "no, dry-run"})`,
     );
     return;
   }

@@ -59,28 +59,52 @@
     },
     {
       "route": "/xmas-lottery-draw",
-      "feature": "Hidden Xmas Lottery winner area: draw animation, Instagram story image, voucher",
+      "feature": "Hidden Xmas Lottery winner area: draw animation, Instagram story image & link, voucher",
       "source": "app/pages/xmas-lottery-draw.vue",
       "reach": "Navigate directly to /xmas-lottery-draw (omitted from nav menus); sign in with a winning email and the password created by the lottery CLI --invite flag.",
       "actions": [
         "Sign in as a winner",
         "Play the draw animation",
-        "Share or save the story image and confirm it was posted",
-        "See the voucher once released"
+        "Share or save the story image and send the Instagram story link for approval",
+        "Auto-poll and see the voucher once approved"
       ],
       "verify": "node tools/control-bike-challenge.mjs request GET /xmas-lottery-draw --contains \"Winners area\" && node tools/control-bike-challenge.mjs browse --path /xmas-lottery-draw --record"
+    },
+    {
+      "route": "/xmas-lottery-approve",
+      "feature": "Signed Xmas Lottery story approval page",
+      "source": "app/pages/xmas-lottery-approve.vue",
+      "reach": "Open the signed /xmas-lottery-approve?week=...&token=... link emailed when a winner submits their story.",
+      "actions": [
+        "Inspect winner email, prize, and submitted Instagram story link",
+        "Review or paste the voucher link/code",
+        "Click Approve & release code"
+      ],
+      "verify": "node tools/control-bike-challenge.mjs request GET /xmas-lottery-approve --contains \"Story approval\" && node tools/control-bike-challenge.mjs browse --path /xmas-lottery-approve --record"
     },
     {
       "route": "/api/xmas-lottery-winner",
       "feature": "Password protected winner endpoint",
       "source": "server/routes/api/xmas-lottery-winner.post.ts",
-      "reach": "POST /api/xmas-lottery-winner with JSON { email, password, posted?, instagram? }; returns the masked draw pool and voucher only to the matching winner, otherwise 401.",
+      "reach": "POST /api/xmas-lottery-winner with JSON { email, password, posted?, storyUrl?, instagram?, poll? }; returns the masked draw pool and voucher only to the matching winner, emails the owner on new story submissions, otherwise 401.",
       "actions": [
         "Authenticate a winner",
-        "Record the posted story",
+        "Record the submitted story link and send AgentMail approval email",
         "Return the released voucher"
       ],
       "verify": "yarn vitest run server/routes/api/xmas-lottery-winner.spec.ts"
+    },
+    {
+      "route": "/api/xmas-lottery-approve",
+      "feature": "Signed story approval & voucher release endpoint",
+      "source": "server/routes/api/xmas-lottery-approve.post.ts",
+      "reach": "GET /api/xmas-lottery-approve?week=...&token=... and POST /api/xmas-lottery-approve with HMAC-verified token to release the winner's voucher into KV.",
+      "actions": [
+        "Verify HMAC approval token against winner and claim timestamp",
+        "Return claim and pre-staged voucher details",
+        "Release the voucher into KV prize:<label>"
+      ],
+      "verify": "yarn vitest run server/routes/api/xmas-lottery-approve.spec.ts"
     },
     {
       "route": "/[...slug]",
