@@ -70,10 +70,18 @@ describe("GET & POST /api/xmas-lottery-approve", () => {
 
   it("rejects invalid or missing tokens with 401", async () => {
     const { getQuery, readBody } = await import("h3");
-    const { event } = fakeApprovalEvent();
+    const { event, kv } = fakeApprovalEvent();
 
     vi.mocked(getQuery).mockReturnValueOnce({ week: "2026-W49", token: "bad" });
     await expect(getHandler(event)).rejects.toMatchObject({ statusCode: 401 });
+
+    // Oversized or malformed week labels are rejected before touching KV.
+    vi.mocked(getQuery).mockReturnValueOnce({
+      week: "x".repeat(520),
+      token: "0".repeat(64),
+    });
+    await expect(getHandler(event)).rejects.toMatchObject({ statusCode: 401 });
+    expect(kv.get).not.toHaveBeenCalled();
 
     vi.mocked(readBody).mockResolvedValueOnce({
       week: "2026-W49",

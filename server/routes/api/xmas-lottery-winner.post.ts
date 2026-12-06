@@ -80,7 +80,9 @@ export default defineEventHandler(async (event) => {
       });
     }
     if (parsed.storyUrl || parsed.instagram) {
-      const nextStoryUrl = parsed.storyUrl || claim?.storyUrl;
+      const hasStoryUrlField = typeof body.storyUrl === "string";
+      const nextStoryUrl =
+        parsed.storyUrl || (hasStoryUrlField ? undefined : claim?.storyUrl);
       const nextInstagram = parsed.instagram || claim?.instagram;
       const changed =
         claim === null ||
@@ -91,16 +93,19 @@ export default defineEventHandler(async (event) => {
       claim = {
         email,
         postedAt,
+        ...(claim?.notifiedAt ? { notifiedAt: claim.notifiedAt } : {}),
         ...(nextStoryUrl ? { storyUrl: nextStoryUrl } : {}),
         ...(nextInstagram ? { instagram: nextInstagram } : {}),
       };
       if (changed) {
         await kv.put(claimKey, JSON.stringify(claim));
+      }
+      if (changed || !claim.notifiedAt) {
         const queued = await readJson<LotteryPrizeRecord>(
           kv,
           `queued_prize:${winner.label}`,
         );
-        await notifyOwnerOfStoryClaim({
+        const notified = await notifyOwnerOfStoryClaim({
           apiKey: env.AGENTMAIL_API_KEY ?? "",
           approvalSecret: env.LOTTERY_APPROVAL_SECRET ?? "",
           notifyEmail: env.LOTTERY_NOTIFY_EMAIL ?? DEFAULT_NOTIFY_EMAIL,
@@ -116,6 +121,10 @@ export default defineEventHandler(async (event) => {
             queued?.email === email && queued.text?.trim(),
           ),
         });
+        if (notified) {
+          claim = { ...claim, notifiedAt: new Date().toISOString() };
+          await kv.put(claimKey, JSON.stringify(claim));
+        }
       }
     }
   }

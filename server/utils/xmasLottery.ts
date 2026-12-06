@@ -35,6 +35,7 @@ export interface LotteryWinner {
 export interface LotteryClaim {
   email?: string;
   postedAt?: string;
+  notifiedAt?: string;
   instagram?: string;
   storyUrl?: string;
 }
@@ -78,10 +79,23 @@ export function getLotteryKv(event: H3Event): LotteryDrawKv | undefined {
   return getLotteryEnv(event).XMAS_LOTTERY;
 }
 
+const ALLOWED_PREVIEW_HOSTS = /^[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev$/i;
+
 export function getSafeRequestOrigin(event: H3Event): string {
   try {
     const url = getRequestURL(event);
-    if (url.origin && /^https?:\/\//i.test(url.origin)) {
+    if (
+      url.protocol === "https:" &&
+      (url.hostname === "thebikechallenge.cc" ||
+        url.hostname === "www.thebikechallenge.cc" ||
+        ALLOWED_PREVIEW_HOSTS.test(url.hostname))
+    ) {
+      return url.origin;
+    }
+    if (
+      url.protocol === "http:" &&
+      (url.hostname === "127.0.0.1" || url.hostname === "localhost")
+    ) {
       return url.origin;
     }
   } catch {
@@ -498,7 +512,12 @@ export async function loadAuthorizedApproval(
   const token = typeof rawToken === "string" ? rawToken.trim() : "";
   const env = getLotteryEnv(event);
 
-  if (!env.XMAS_LOTTERY || !env.LOTTERY_APPROVAL_SECRET || !week || !token) {
+  if (
+    !env.XMAS_LOTTERY ||
+    !env.LOTTERY_APPROVAL_SECRET ||
+    !/^[A-Za-z0-9-]{1,64}$/.test(week) ||
+    !/^[0-9a-f]{64}$/i.test(token)
+  ) {
     throw createError({
       statusCode: 401,
       statusMessage: "This approval link is invalid or expired.",

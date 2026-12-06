@@ -250,6 +250,18 @@ describe("POST /api/xmas-lottery-winner", () => {
       });
       expect(writesExceptSignIns(kv).length).toBe(claimWritesBeforeRepeat);
       expect(fetchMock).toHaveBeenCalledTimes(1);
+      // Updating from a story link to a @handle replaces the old storyUrl.
+      const updatedHandle = await send(event, {
+        ...valid,
+        posted: true,
+        storyUrl: "@ali.updated",
+      });
+      expect(updatedHandle).toMatchObject({
+        posted: true,
+        storyUrl: null,
+        instagram: "ali.updated",
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(2);
     } finally {
       vi.unstubAllGlobals();
     }
