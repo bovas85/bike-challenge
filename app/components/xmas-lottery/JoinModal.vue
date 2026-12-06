@@ -280,7 +280,7 @@ async function handleSubmit() {
               :class="{ 'xmas-modal__select--placeholder': !community }"
               required
             >
-              <option value="" disabled>
+              <option value="" disabled hidden>
                 {{ modal.communityPlaceholder }}
               </option>
               <option
