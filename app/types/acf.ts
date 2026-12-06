@@ -185,8 +185,13 @@ export interface XmasLotteryPageACF {
   modal: {
     title: string;
     subtitle: string;
+    nameLabel: string;
+    namePlaceholder: string;
     emailLabel: string;
     emailPlaceholder: string;
+    communityLabel: string;
+    communityPlaceholder: string;
+    communityOptions: string[];
     submitLabel: string;
     successTitle: string;
     successMessage: string;

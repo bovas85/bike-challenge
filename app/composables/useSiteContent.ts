@@ -380,6 +380,18 @@ export function normalizeXmasLotteryAcf(
               ([, v]) => typeof v === "string" && v.length > 0,
             ),
           ),
+          communityOptions:
+            Array.isArray(raw.modal.communityOptions) &&
+            raw.modal.communityOptions.filter(
+              (v): v is string => typeof v === "string" && v.trim().length > 0,
+            ).length > 0
+              ? raw.modal.communityOptions
+                  .filter(
+                    (v): v is string =>
+                      typeof v === "string" && v.trim().length > 0,
+                  )
+                  .map((v) => v.trim())
+              : bundle.xmasLottery.modal.communityOptions,
         }
       : bundle.xmasLottery.modal,
   };

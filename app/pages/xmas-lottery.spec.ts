@@ -90,7 +90,7 @@ describe("XmasLotteryPage (/xmas-lottery)", () => {
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
   });
 
-  it("validates email client-side and submits valid email to /api/xmas-lottery", async () => {
+  it("validates name, email, and community client-side and submits valid entry to /api/xmas-lottery", async () => {
     let receivedBody: unknown = null;
     registerEndpoint("/api/xmas-lottery", {
       method: "POST",
@@ -111,6 +111,16 @@ describe("XmasLotteryPage (/xmas-lottery)", () => {
     await wrapper.find("button.xmas-feed__join-btn").trigger("click");
     await flushPromises();
 
+    // Missing name
+    await wrapper.find("form.xmas-modal__form").trigger("submit.prevent");
+    await flushPromises();
+    expect(receivedBody).toBeNull();
+    expect(wrapper.find(".xmas-modal__banner--error").text()).toBe(
+      "Please enter your name.",
+    );
+
+    // Invalid email
+    await wrapper.find("#xmas-lottery-name").setValue("  Alex Rider  ");
     await wrapper.find("#xmas-lottery-email").setValue("bad-email");
     await wrapper.find("form.xmas-modal__form").trigger("submit.prevent");
     await flushPromises();
@@ -120,14 +130,38 @@ describe("XmasLotteryPage (/xmas-lottery)", () => {
       "Please enter a valid email address.",
     );
 
+    // Missing community selection
     await wrapper
       .find("#xmas-lottery-email")
       .setValue("  Rider@BikeClub.CO.UK  ");
     await wrapper.find("form.xmas-modal__form").trigger("submit.prevent");
     await flushPromises();
+    expect(receivedBody).toBeNull();
+    expect(wrapper.find(".xmas-modal__banner--error").text()).toBe(
+      "Please select where you are joining from.",
+    );
+
+    // Verify dropdown options and submit valid entry
+    const communityOptions = wrapper
+      .findAll("#xmas-lottery-community option:not([disabled])")
+      .map((opt) => opt.text());
+    expect(communityOptions).toEqual([
+      "Bike Challenge Community",
+      "Cycling Culture Club",
+    ]);
+
+    await wrapper
+      .find("#xmas-lottery-community")
+      .setValue("Cycling Culture Club");
+    await wrapper.find("form.xmas-modal__form").trigger("submit.prevent");
+    await flushPromises();
     await flushPromises();
 
-    expect(receivedBody).toEqual({ email: "rider@bikeclub.co.uk" });
+    expect(receivedBody).toEqual({
+      name: "Alex Rider",
+      email: "rider@bikeclub.co.uk",
+      community: "Cycling Culture Club",
+    });
     expect(wrapper.find(".xmas-modal__success").exists()).toBe(true);
     expect(wrapper.find(".xmas-modal__success").text()).toContain(
       lotteryContent.modal.successTitle,
@@ -156,7 +190,11 @@ describe("XmasLotteryPage (/xmas-lottery)", () => {
     await wrapper.find("button.xmas-feed__join-btn").trigger("click");
     await flushPromises();
 
+    await wrapper.find("#xmas-lottery-name").setValue("Repeat Rider");
     await wrapper.find("#xmas-lottery-email").setValue("repeat@example.com");
+    await wrapper
+      .find("#xmas-lottery-community")
+      .setValue("Bike Challenge Community");
     await wrapper.find("form.xmas-modal__form").trigger("submit.prevent");
     await flushPromises();
     await flushPromises();
@@ -184,7 +222,11 @@ describe("XmasLotteryPage (/xmas-lottery)", () => {
     await wrapper.find("button.xmas-feed__join-btn").trigger("click");
     await flushPromises();
 
+    await wrapper.find("#xmas-lottery-name").setValue("Test Rider");
     await wrapper.find("#xmas-lottery-email").setValue("rider@example.com");
+    await wrapper
+      .find("#xmas-lottery-community")
+      .setValue("Bike Challenge Community");
     await wrapper.find("form.xmas-modal__form").trigger("submit.prevent");
     await flushPromises();
     await flushPromises();
