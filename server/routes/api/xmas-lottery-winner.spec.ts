@@ -81,6 +81,8 @@ describe("POST /api/xmas-lottery-winner", () => {
       week: "2026-W49",
       prizeName: "1 year of Komoot",
       posted: false,
+      storyUrl: null,
+      instagram: null,
       voucher: null,
       draw: {
         entries: ["ali•••••", "b•••••"],
@@ -179,5 +181,77 @@ describe("POST /api/xmas-lottery-winner", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     kv.put.mockRejectedValue(new Error("quota"));
     await expect(send(event, valid)).resolves.toMatchObject({ ok: true });
+  });
+
+  it("saves story link, skips sign-in count on poll, and emails signed approval link", async () => {
+    const { event, kv, store } = await fakeEvent();
+    const env = (
+      event.context as { cloudflare: { env: Record<string, unknown> } }
+    ).cloudflare.env;
+    env.AGENTMAIL_API_KEY = "am_test";
+    env.LOTTERY_APPROVAL_SECRET = "super-secret";
+    store.set(
+      "queued_prize:2026-W49-2",
+      JSON.stringify({ email: "alice@example.com", text: "KOMOOT-STAGED" }),
+    );
+
+    const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    try {
+      await expect(
+        send(event, {
+          ...valid,
+          posted: true,
+          storyUrl: "javascript:alert(1)",
+        }),
+      ).rejects.toMatchObject({ statusCode: 400 });
+
+      const submitted = await send(event, {
+        ...valid,
+        posted: true,
+        storyUrl: "https://www.instagram.com/stories/ali.rides/123456/",
+      });
+      expect(submitted).toMatchObject({
+        posted: true,
+        storyUrl: "https://www.instagram.com/stories/ali.rides/123456/",
+        instagram: "ali.rides",
+      });
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [mailUrl, mailInit] = fetchMock.mock.calls[0] as unknown as [
+        string,
+        RequestInit,
+      ];
+      expect(mailUrl).toContain("bovas85%40agentmail.to/messages/send");
+      const mailBody = JSON.parse(String(mailInit.body));
+      expect(mailBody.to).toEqual(["bovas85@gmail.com"]);
+      expect(mailBody.text).toContain(
+        "https://www.instagram.com/stories/ali.rides/123456/",
+      );
+      expect(mailBody.text).toContain(
+        "/xmas-lottery-approve?week=2026-W49-2&token=",
+      );
+      expect(mailBody.text).toContain("pre-loaded voucher is ready");
+
+      const signInBeforePoll = JSON.parse(store.get("seen:2026-W49-2")!).count;
+      await send(event, { ...valid, poll: true });
+      expect(JSON.parse(store.get("seen:2026-W49-2")!).count).toBe(
+        signInBeforePoll,
+      );
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      // Same story link again does not duplicate claim writes or emails.
+      const claimWritesBeforeRepeat = writesExceptSignIns(kv).length;
+      await send(event, {
+        ...valid,
+        posted: true,
+        storyUrl: "https://www.instagram.com/stories/ali.rides/123456/",
+      });
+      expect(writesExceptSignIns(kv).length).toBe(claimWritesBeforeRepeat);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

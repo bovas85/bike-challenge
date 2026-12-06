@@ -8,6 +8,8 @@ const area = {
   week: "2026-W49",
   prizeName: "1 year of Komoot",
   posted: false,
+  storyUrl: null as string | null,
+  instagram: null as string | null,
   voucher: null as string | null,
   draw: {
     entries: ["ali•••••", "ben•••••", "car•••••"],
@@ -18,12 +20,23 @@ const area = {
 
 let released: string | null = null;
 let status = 200;
+let lastBody: Record<string, unknown> | null = null;
 registerEndpoint("/api/xmas-lottery-winner", {
   method: "POST",
   handler: async (event) => {
     if (status !== 200) throw createError({ statusCode: status });
-    const body = await readBody(event);
-    return { ...area, posted: Boolean(body.posted), voucher: released };
+    const body = (await readBody(event)) as Record<string, unknown>;
+    lastBody = body;
+    const rawStory =
+      typeof body.storyUrl === "string" ? body.storyUrl.trim() : "";
+    const isUrl = /^https:\/\//i.test(rawStory);
+    return {
+      ...area,
+      posted: Boolean(body.posted),
+      storyUrl: isUrl ? rawStory : null,
+      instagram: !isUrl && rawStory ? rawStory.replace(/^@/, "") : null,
+      voucher: released,
+    };
   },
 });
 
@@ -44,6 +57,7 @@ describe("XmasLotteryDrawPage (/xmas-lottery-draw)", () => {
     vi.restoreAllMocks();
     released = null;
     status = 200;
+    lastBody = null;
   });
 
   it("shows nothing about the draw before signing in", async () => {
@@ -87,11 +101,49 @@ describe("XmasLotteryDrawPage (/xmas-lottery-draw)", () => {
     expect(wrapper.find(".draw-stage__result").text()).toBe("car••••• wins!");
     expect(wrapper.find(".draw-stage__chip--winner").text()).toBe("car•••••");
 
-    await wrapper.find("#winner-instagram").setValue("carol.rides");
+    const storyLink = "https://www.instagram.com/stories/carol.rides/12345/";
+    await wrapper.find("#winner-story-url").setValue(storyLink);
     await wrapper.find("button.winner-page__posted").trigger("click");
     await vi.waitFor(() =>
-      expect(wrapper.text()).toContain("Thanks for sharing"),
+      expect(wrapper.text()).toContain("Sent for approval"),
     );
+    expect(lastBody?.storyUrl).toBe(storyLink);
+    expect(
+      wrapper.find("a.winner-page__submitted-link").attributes("href"),
+    ).toBe(storyLink);
+
+    // Edit story link toggle works before approval.
+    await wrapper.find("button.winner-card__secondary").trigger("click");
+    expect(wrapper.find("#winner-story-url").exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it("auto-polls for approval and unlocks the voucher once released", async () => {
+    vi.spyOn(window, "matchMedia").mockReturnValue({
+      matches: true,
+    } as MediaQueryList);
+    const wrapper = await signIn();
+    await vi.waitFor(() =>
+      expect(wrapper.find(".draw-stage").exists()).toBe(true),
+    );
+    await wrapper.find("button.draw-stage__button").trigger("click");
+
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    await wrapper
+      .find("#winner-story-url")
+      .setValue("https://www.instagram.com/stories/carol/999/");
+    await wrapper.find("button.winner-page__posted").trigger("click");
+    await vi.waitFor(() =>
+      expect(wrapper.text()).toContain("Sent for approval"),
+    );
+
+    released = "KOMOOT-AUTO";
+    await vi.advanceTimersByTimeAsync(10_000);
+    vi.useRealTimers();
+    await vi.waitFor(() =>
+      expect(wrapper.find(".winner-page__code").text()).toBe("KOMOOT-AUTO"),
+    );
+    expect(lastBody?.poll).toBe(true);
     wrapper.unmount();
   });
 

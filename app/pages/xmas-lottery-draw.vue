@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useHead } from "#imports";
 import DrawStage from "~/components/xmas-lottery/DrawStage.vue";
 import StoryShare from "~/components/xmas-lottery/StoryShare.vue";
@@ -10,17 +10,23 @@ interface WinnerArea {
   week: string;
   prizeName: string;
   posted: boolean;
+  storyUrl: string | null;
+  instagram: string | null;
   voucher: string | null;
   draw: { entries: string[]; winnerIndex: number; winnerName: string };
 }
 
+const POLL_INTERVAL_MS = 10_000;
+
 const email = ref("");
 const password = ref("");
-const instagram = ref("");
+const storyInput = ref("");
+const editingStory = ref(false);
 const area = ref<WinnerArea | null>(null);
 const revealed = ref(false);
 const isSubmitting = ref(false);
 const errorMessage = ref("");
+let pollTimer: ReturnType<typeof setInterval> | null = null;
 
 // Only a bare https address becomes a button; codes and notes stay as text.
 const voucherLink = computed(() =>
@@ -36,31 +42,75 @@ const linkCode = computed(() =>
     : null,
 );
 
-async function request(posted: boolean) {
-  errorMessage.value = "";
+const submittedStoryLink = computed(() =>
+  /^https:\/\/\S+$/i.test(area.value?.storyUrl ?? "")
+    ? area.value!.storyUrl!
+    : "",
+);
+
+async function request(posted: boolean, { poll = false } = {}) {
+  if (!poll) errorMessage.value = "";
   if (!email.value.trim() || !password.value.trim()) {
-    errorMessage.value = "Enter your email and password.";
+    if (!poll) errorMessage.value = "Enter your email and password.";
     return;
   }
-  isSubmitting.value = true;
+  if (!poll) isSubmitting.value = true;
   try {
-    area.value = await $fetch<WinnerArea>("/api/xmas-lottery-winner", {
+    const nextArea = await $fetch<WinnerArea>("/api/xmas-lottery-winner", {
       method: "POST",
       body: {
         email: email.value.trim(),
         password: password.value.trim(),
-        ...(posted ? { posted, instagram: instagram.value.trim() } : {}),
+        ...(poll ? { poll: true } : {}),
+        ...(posted ? { posted, storyUrl: storyInput.value.trim() } : {}),
       },
     });
+    area.value = nextArea;
+    if (posted) {
+      editingStory.value = false;
+    }
+    if (!storyInput.value && (nextArea.storyUrl || nextArea.instagram)) {
+      storyInput.value =
+        nextArea.storyUrl ||
+        (nextArea.instagram ? `@${nextArea.instagram}` : "");
+    }
   } catch (error) {
-    errorMessage.value =
-      (error as { statusCode?: number }).statusCode === 401
-        ? "That email or password is not right."
-        : "Something went wrong. Please try again.";
+    if (poll) return;
+    const statusCode = (error as { statusCode?: number }).statusCode;
+    if (statusCode === 401) {
+      errorMessage.value = "That email or password is not right.";
+    } else if (statusCode === 400) {
+      errorMessage.value =
+        (error as { statusMessage?: string }).statusMessage ||
+        "Enter a valid https:// Instagram story link or your @username.";
+    } else {
+      errorMessage.value = "Something went wrong. Please try again.";
+    }
   } finally {
-    isSubmitting.value = false;
+    if (!poll) isSubmitting.value = false;
   }
 }
+
+function stopPolling() {
+  if (pollTimer !== null) {
+    clearInterval(pollTimer);
+    pollTimer = null;
+  }
+}
+
+watch(
+  () => Boolean(area.value?.posted && !area.value?.voucher),
+  (waitingForApproval) => {
+    stopPolling();
+    if (!waitingForApproval || typeof window === "undefined") return;
+    pollTimer = setInterval(() => {
+      if (document.visibilityState === "hidden" || isSubmitting.value) return;
+      void request(false, { poll: true });
+    }, POLL_INTERVAL_MS);
+  },
+);
+
+onBeforeUnmount(stopPolling);
 
 useHead({
   title: "Xmas Lottery Winners | The Bike Challenge",
@@ -158,10 +208,23 @@ useHead({
         </template>
 
         <template v-else-if="area.posted">
-          <h2 class="winner-card__heading">Thanks for sharing</h2>
+          <h2 class="winner-card__heading">Sent for approval</h2>
           <p class="winner-card__text">
-            Once we have seen your story, your voucher will appear here. Sign in
-            again with the same password to see it.
+            We received your story and notified the team. Keep this page open to
+            unlock your voucher automatically once approved, or sign in again
+            later with the same password.
+          </p>
+          <a
+            v-if="submittedStoryLink"
+            :href="submittedStoryLink"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="winner-page__submitted-link"
+          >
+            View submitted story
+          </a>
+          <p v-else-if="area.instagram" class="winner-card__text">
+            Submitted handle: <strong>@{{ area.instagram }}</strong>
           </p>
           <button
             type="button"
@@ -169,34 +232,70 @@ useHead({
             :disabled="isSubmitting"
             @click="request(false)"
           >
-            Check again
+            {{ isSubmitting ? "Checking..." : "Check status" }}
           </button>
+          <button
+            type="button"
+            class="winner-card__secondary"
+            @click="editingStory = !editingStory"
+          >
+            {{ editingStory ? "Cancel" : "Update story link" }}
+          </button>
+          <div v-if="editingStory" class="winner-card__edit">
+            <label class="winner-card__label" for="winner-story-url">
+              Link to your Instagram story
+            </label>
+            <input
+              id="winner-story-url"
+              v-model="storyInput"
+              class="winner-card__input"
+              type="url"
+              autocapitalize="none"
+              spellcheck="false"
+              placeholder="https://www.instagram.com/stories/..."
+            />
+            <button
+              type="button"
+              class="bc-btn bc-btn--amber-dark winner-card__button winner-page__posted"
+              :disabled="isSubmitting || !storyInput.trim()"
+              @click="request(true)"
+            >
+              Update &amp; resend
+            </button>
+          </div>
         </template>
 
         <template v-else>
           <h2 class="winner-card__heading">Share your win</h2>
           <p class="winner-card__text">
-            Post it to your Instagram story to receive {{ area.prizeName }}.
+            Post this image to your Instagram story and tag @bike.challenge,
+            then paste your story link below. Once we approve it, your
+            {{ area.prizeName }} voucher unlocks right here.
           </p>
           <StoryShare :prize-name="area.prizeName" />
-          <label class="winner-card__label" for="winner-instagram">
-            Your Instagram username
+          <label class="winner-card__label" for="winner-story-url">
+            Link to your Instagram story
           </label>
           <input
-            id="winner-instagram"
-            v-model="instagram"
+            id="winner-story-url"
+            v-model="storyInput"
             class="winner-card__input"
-            type="text"
+            type="url"
             autocapitalize="none"
             spellcheck="false"
+            placeholder="https://www.instagram.com/stories/..."
           />
+          <p class="winner-card__hint">
+            In Instagram, open your story, tap Share, and choose Copy link. If
+            you cannot copy the link, enter your @username.
+          </p>
           <button
             type="button"
             class="bc-btn bc-btn--amber-dark winner-card__button winner-page__posted"
-            :disabled="isSubmitting || !instagram.trim()"
+            :disabled="isSubmitting || !storyInput.trim()"
             @click="request(true)"
           >
-            I've posted my story
+            {{ isSubmitting ? "Sending..." : "Send story for approval" }}
           </button>
         </template>
 
@@ -247,6 +346,15 @@ useHead({
     justify-content: center;
   }
 
+  &__submitted-link {
+    color: $amber;
+    font-family: $font-ui;
+    font-size: 15px;
+    font-weight: 700;
+    text-decoration: underline;
+    overflow-wrap: anywhere;
+  }
+
   &__code {
     color: $black;
     font-family: $font-primary;
@@ -276,11 +384,18 @@ useHead({
   }
 
   &__text,
-  &__error {
+  &__error,
+  &__hint {
     color: $charcoal;
     font-family: $font-ui;
     font-size: 15px;
     line-height: 22px;
+  }
+
+  &__hint {
+    font-size: 13px;
+    line-height: 19px;
+    text-align: left;
   }
 
   &__error {
@@ -312,6 +427,27 @@ useHead({
     &:disabled {
       opacity: 0.6;
     }
+  }
+
+  &__secondary {
+    align-self: center;
+    padding: 8px 12px;
+    border: 0;
+    background: transparent;
+    color: $charcoal;
+    font-family: $font-ui;
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+
+  &__edit {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-top: 8px;
+    border-top: 1px solid $cream;
   }
 }
 </style>

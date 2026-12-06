@@ -83,6 +83,18 @@ export const Website = Cloudflare.Website.Nuxt(
         WP_API_SECRET: Config.Redacted("WP_API_SECRET").pipe(
           Config.withDefault(Redacted.make("")),
         ),
+        AGENTMAIL_API_KEY: Config.Redacted("AGENTMAIL_API_KEY").pipe(
+          Config.withDefault(Redacted.make("")),
+        ),
+        LOTTERY_APPROVAL_SECRET: Config.Redacted(
+          "LOTTERY_APPROVAL_SECRET",
+        ).pipe(Config.withDefault(Redacted.make(""))),
+        LOTTERY_NOTIFY_EMAIL: Config.String("LOTTERY_NOTIFY_EMAIL").pipe(
+          Config.withDefault("bovas85@gmail.com"),
+        ),
+        LOTTERY_AGENTMAIL_INBOX: Config.String("LOTTERY_AGENTMAIL_INBOX").pipe(
+          Config.withDefault("bovas85@agentmail.to"),
+        ),
       },
     };
   }),
