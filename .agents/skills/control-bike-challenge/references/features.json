@@ -47,13 +47,13 @@
     },
     {
       "route": "/xmas-lottery",
-      "feature": "Hidden Christmas Giveaway Lottery page & Join email modal",
+      "feature": "Hidden Christmas Giveaway Lottery page & Join entry modal",
       "source": "app/pages/xmas-lottery.vue",
-      "reach": "Navigate directly to /xmas-lottery (omitted from nav menus); click Join to open email capture modal submitting to /api/xmas-lottery.",
+      "reach": "Navigate directly to /xmas-lottery (omitted from nav menus); click Join to open entry modal capturing name, email, and community, submitting to /api/xmas-lottery.",
       "actions": [
         "View weekly prize drops and rules",
-        "Click Join to open email capture modal",
-        "Submit unique email entry to /api/xmas-lottery"
+        "Click Join to open entry modal",
+        "Submit name, unique email, and joining community to /api/xmas-lottery"
       ],
       "verify": "node tools/control-bike-challenge.mjs request GET /xmas-lottery --contains \"Xmas Lottery\" && node tools/control-bike-challenge.mjs browse --path /xmas-lottery --record"
     },
@@ -124,15 +124,15 @@
     },
     {
       "route": "/api/xmas-lottery",
-      "feature": "Xmas Lottery unique email entry endpoint",
+      "feature": "Xmas Lottery unique entry endpoint",
       "source": "server/routes/api/xmas-lottery.post.ts",
-      "reach": "POST /api/xmas-lottery with JSON { email }; enforces one entry per email and persists to Cloudflare KV XMAS_LOTTERY when bound.",
+      "reach": "POST /api/xmas-lottery with JSON { name, email, community }; validates community against LOTTERY_COMMUNITIES, enforces one entry per email, and persists to Cloudflare KV XMAS_LOTTERY when bound.",
       "actions": [
-        "Validate and normalize email",
+        "Validate name, normalized email, and joining community",
         "Reject duplicate email with 409",
         "Persist entry JSON to XMAS_LOTTERY KV"
       ],
-      "verify": "node tools/control-bike-challenge.mjs request POST /api/xmas-lottery --data '{\"email\":\"rider@example.com\"}' --contains '\"ok\":true'"
+      "verify": "node tools/control-bike-challenge.mjs request POST /api/xmas-lottery --data '{\"name\":\"Rider\",\"email\":\"rider@example.com\",\"community\":\"Bike Challenge Community\"}' --contains '\"ok\":true'"
     },
     {
       "route": "/api/wp/[...path]",
