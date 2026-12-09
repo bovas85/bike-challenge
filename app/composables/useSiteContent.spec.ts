@@ -197,7 +197,8 @@ describe("useSiteContent", () => {
       },
     ]);
     expect(offers?.offers[0]?.image.url).toBe(
-      fallbackContent.offers.offers[0]!.image.url,
+      fallbackContent.offers.offers.find((item) => item.id === "asssavers")!
+        .image.url,
     );
     expect(offers?.offers[0]?.overlayLogoUrl).toBeUndefined();
     expect(offers?.offers[0]?.codeUrl).toBeUndefined();

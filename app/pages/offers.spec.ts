@@ -232,7 +232,7 @@ describe("OffersPage (/offers)", () => {
         wrapper
           .findAll("article.offer-card")
           .map((c) => c.attributes("data-offer-id")),
-      ).toEqual(["pelotan", "veloforte", "bumbutter", "woowind"]);
+      ).toEqual(["woowind", "pelotan", "veloforte", "bumbutter"]);
 
       await wrapper.find("input#offer-brand-search").setValue("PEL");
       expect(
