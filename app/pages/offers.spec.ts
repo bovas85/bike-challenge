@@ -23,12 +23,12 @@ describe("OffersPage (/offers)", () => {
     );
   });
 
-  it("renders all 16 offer cards in order with brand, description and badge", async () => {
+  it("renders all 17 offer cards in order with brand, description and badge", async () => {
     const wrapper = await mountSuspended(OffersPage, { route: "/offers" });
 
     const cards = wrapper.findAll("article.offer-card");
-    expect(offersContent.offers).toHaveLength(16);
-    expect(cards).toHaveLength(16);
+    expect(offersContent.offers).toHaveLength(17);
+    expect(cards).toHaveLength(17);
 
     offersContent.offers.forEach((offer, index) => {
       const card = cards[index];
@@ -121,8 +121,8 @@ describe("OffersPage (/offers)", () => {
       expect(link.attributes("rel")).toBe("noopener noreferrer");
     });
 
-    expect(codeCount).toBe(15);
-    expect(wrapper.findAll("p.offer-card__code")).toHaveLength(15);
+    expect(codeCount).toBe(16);
+    expect(wrapper.findAll("p.offer-card__code")).toHaveLength(16);
 
     const magicshine = wrapper.find('[data-offer-id="magicshine"]');
     expect(magicshine.find("a.offer-card__code-link").attributes("href")).toBe(
@@ -232,7 +232,7 @@ describe("OffersPage (/offers)", () => {
         wrapper
           .findAll("article.offer-card")
           .map((c) => c.attributes("data-offer-id")),
-      ).toEqual(["pelotan", "veloforte", "bumbutter"]);
+      ).toEqual(["pelotan", "veloforte", "bumbutter", "woowind"]);
 
       await wrapper.find("input#offer-brand-search").setValue("PEL");
       expect(
@@ -247,14 +247,14 @@ describe("OffersPage (/offers)", () => {
       );
 
       await twentyPctPill!.trigger("click");
-      expect(wrapper.findAll("article.offer-card")).toHaveLength(3);
+      expect(wrapper.findAll("article.offer-card")).toHaveLength(4);
       await twentyPctPill!.trigger("click");
       expect(wrapper.findAll("article.offer-card")).toHaveLength(
         offersContent.offers.length,
       );
 
       await twentyPctPill!.trigger("click");
-      expect(wrapper.findAll("article.offer-card")).toHaveLength(3);
+      expect(wrapper.findAll("article.offer-card")).toHaveLength(4);
       await pills[0]!.trigger("click");
       expect(wrapper.findAll("article.offer-card")).toHaveLength(
         offersContent.offers.length,

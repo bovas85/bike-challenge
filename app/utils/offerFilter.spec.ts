@@ -38,6 +38,7 @@ describe("offerFilter utilities", () => {
       "pelotan",
       "veloforte",
       "bumbutter",
+      "woowind",
     ]);
 
     const combined = filterOffers(offers, {
