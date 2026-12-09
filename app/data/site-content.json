@@ -163,6 +163,18 @@
     "disclosureNote": "Note: We use this gear on our own trips. Using these codes helps support the channel and keeps us out on the road - at no extra cost to you :)",
     "offers": [
       {
+        "id": "woowind",
+        "brand": "Woowind Ventus Race Mini Bike Pump",
+        "discountBadge": "20%",
+        "description": "The Ventus Race is a pocket-sized electric pump with a digital gauge, auto-stop, and built-in light. Up to 120 PSI for road tires - the hard work of roadside punctures, done for you.",
+        "code": "BIKECHALLENGE20 20%",
+        "url": "https://woowind.avln.me/c/gNMWkcEPjVEz",
+        "image": {
+          "url": "/images/offers/woowind.jpg",
+          "alt": "Woowind Ventus Race Mini portable electric bike pump"
+        }
+      },
+      {
         "id": "asssavers",
         "brand": "AssSavers",
         "discountBadge": "15%",

@@ -35,6 +35,7 @@ describe("offerFilter utilities", () => {
       discountPercent: 20,
     });
     expect(byDiscount.map((o) => o.id)).toEqual([
+      "woowind",
       "pelotan",
       "veloforte",
       "bumbutter",

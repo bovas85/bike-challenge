@@ -33,7 +33,7 @@ describe("useSiteContent", () => {
   it("loads local fallback offers content with all 16 partner discounts", async () => {
     const { data } = await useOffersContent();
     expect(data.value.subtitle).toBe("Gear we Trust");
-    expect(data.value.offers).toHaveLength(16);
+    expect(data.value.offers).toHaveLength(17);
   });
 
   it("loads local fallback blog content with 6 Gravel Union articles", async () => {
@@ -197,7 +197,8 @@ describe("useSiteContent", () => {
       },
     ]);
     expect(offers?.offers[0]?.image.url).toBe(
-      fallbackContent.offers.offers[0]!.image.url,
+      fallbackContent.offers.offers.find((item) => item.id === "asssavers")!
+        .image.url,
     );
     expect(offers?.offers[0]?.overlayLogoUrl).toBeUndefined();
     expect(offers?.offers[0]?.codeUrl).toBeUndefined();
