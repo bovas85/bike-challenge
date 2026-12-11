@@ -503,6 +503,7 @@
     "prizes": [
       {
         "id": "week-1",
+        "won": true,
         "title": "Week 1 - 1 year of Komoot subscription",
         "description": "Get inspired with the Komoot mobile app. With a free Komoot account, you can easily find, customize, and navigate endless outdoor adventures.",
         "image": {
@@ -514,6 +515,7 @@
       },
       {
         "id": "week-2",
+        "won": true,
         "title": "Week 2 - Carradice cycling cap",
         "description": "Classic Carradice cycling cap in olive with a cream stripe. Lightweight stretch fabric, fits 56-62cm, short peak for sun and rain, slim under a helmet.",
         "image": {

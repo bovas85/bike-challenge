@@ -355,6 +355,7 @@ export function normalizeXmasLotteryAcf(
             typeof prize.imageContain === "boolean"
               ? prize.imageContain
               : fallbackPrize?.imageContain,
+          won: typeof prize.won === "boolean" ? prize.won : fallbackPrize?.won,
         };
       })
     : [];

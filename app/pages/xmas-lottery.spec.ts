@@ -55,7 +55,15 @@ describe("XmasLotteryPage (/xmas-lottery)", () => {
       expect(card.find("img.xmas-prize-card__image").attributes("src")).toBe(
         prize.image.url,
       );
-      expect(card.find("h2.xmas-prize-card__title").text()).toBe(prize.title);
+      const title = card.find("h2.xmas-prize-card__title");
+      expect(title.text()).toContain(prize.title);
+      if (prize.won) {
+        expect(title.find(".xmas-prize-card__won-badge").exists()).toBe(true);
+        expect(card.classes()).toContain("xmas-prize-card--won");
+      } else {
+        expect(title.find(".xmas-prize-card__won-badge").exists()).toBe(false);
+        expect(card.classes()).not.toContain("xmas-prize-card--won");
+      }
       expect(card.find("button").exists()).toBe(false);
     }
     expect(wrapper.findAll("article.xmas-step-card")).toHaveLength(

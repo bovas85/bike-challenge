@@ -76,7 +76,10 @@ useHead(() => ({
           :key="prize.id"
           :data-prize-id="prize.id"
           class="xmas-prize-card"
-          :class="{ animated: stepAnimated[0] }"
+          :class="{
+            animated: stepAnimated[0],
+            'xmas-prize-card--won': prize.won,
+          }"
         >
           <div class="xmas-prize-card__media">
             <svg
@@ -106,7 +109,12 @@ useHead(() => ({
           </div>
 
           <div class="xmas-prize-card__content">
-            <h2 class="xmas-prize-card__title">{{ prize.title }}</h2>
+            <h2 class="xmas-prize-card__title">
+              {{ prize.title }}
+              <span v-if="prize.won" class="xmas-prize-card__won-badge">
+                Won
+              </span>
+            </h2>
             <p class="xmas-prize-card__description">{{ prize.description }}</p>
           </div>
         </article>
@@ -322,7 +330,38 @@ useHead(() => ({
     width: 100%;
   }
 
+  &--won {
+    .xmas-prize-card__image {
+      opacity: 0.45;
+      filter: grayscale(1);
+    }
+
+    .xmas-prize-card__title,
+    .xmas-prize-card__description {
+      opacity: 0.6;
+    }
+  }
+
+  &__won-badge {
+    display: inline-block;
+    margin-left: 12px;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background-color: $white;
+    color: $black;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 16px;
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+    vertical-align: middle;
+  }
+
   &__title {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 0;
     font-family: $font-primary;
     font-size: 20px;
     font-weight: 700;
