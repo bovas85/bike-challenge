@@ -49,9 +49,9 @@
       "route": "/xmas-lottery",
       "feature": "Hidden Christmas Giveaway Lottery page & Join entry modal",
       "source": "app/pages/xmas-lottery.vue",
-      "reach": "Navigate directly to /xmas-lottery (omitted from nav menus); click Join to open entry modal capturing name, email, and community, submitting to /api/xmas-lottery.",
+      "reach": "Navigate directly to /xmas-lottery (omitted from nav menus); prize grid renders open prizes first with won prizes at the bottom carrying a Won badge; click Join to open entry modal capturing name, email, and community, submitting to /api/xmas-lottery.",
       "actions": [
-        "View weekly prize drops and rules",
+        "View weekly prize drops (open prizes first, won ones dimmed with a Won badge) and rules",
         "Click Join to open entry modal",
         "Submit name, unique email, and joining community to /api/xmas-lottery"
       ],
