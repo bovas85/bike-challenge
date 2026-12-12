@@ -226,7 +226,7 @@ export function normalizeOffersAcf(
     return undefined;
   }
 
-  const offers = Array.isArray(raw.offers)
+  const wpOffers = Array.isArray(raw.offers)
     ? raw.offers.map((offer, index) => {
         const fallbackOffer =
           bundle.offers.offers.find((item) => item.id === offer.id) ||
@@ -248,11 +248,21 @@ export function normalizeOffersAcf(
       })
     : [];
 
+  // Merge with the local fallback bundle instead of replacing it: the WP ACF
+  // repeater and site-content.json drift independently, so a brand added to
+  // one side (e.g. a new offer) must not hide the other side's entries.
+  const mergedOffers = [...wpOffers];
+  for (const localOffer of bundle.offers.offers) {
+    if (!mergedOffers.some((offer) => offer.id === localOffer.id)) {
+      mergedOffers.push(localOffer);
+    }
+  }
+
   return {
     brandHeader: raw.brandHeader || bundle.offers.brandHeader,
     subtitle: raw.subtitle || bundle.offers.subtitle,
     disclosureNote: raw.disclosureNote || bundle.offers.disclosureNote,
-    offers: offers.length > 0 ? offers : bundle.offers.offers,
+    offers: mergedOffers,
   };
 }
 

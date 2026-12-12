@@ -226,6 +226,59 @@ describe("useSiteContent", () => {
     );
   });
 
+  it("keeps local fallback offers that are missing from the WP ACF repeater", () => {
+    const wpIds = [
+      "asssavers",
+      "magicshine",
+      "redshift",
+      "pelotan",
+      "carradice",
+      "veloforte",
+      "bikefinder",
+      "loop",
+      "velotool",
+      "podium",
+      "alterlock",
+      "popcycling",
+      "ogt",
+      "bumbutter",
+      "cycplus",
+      "coospo",
+    ];
+
+    const offers = normalizeOffersAcf([
+      {
+        id: 33,
+        slug: "offers",
+        acf: {
+          offers: wpIds.map((id) => ({
+            id,
+            brand: id,
+            discountBadge: "15%",
+            description: "Desc",
+            code: "TBC15",
+            url: "https://example.com",
+            image: { url: `https://cdn.example.com/${id}.jpg`, alt: id },
+          })),
+        },
+      },
+    ]);
+
+    const localOnlyIds = fallbackContent.offers.offers
+      .map((item) => item.id)
+      .filter((id) => !wpIds.includes(id));
+
+    expect(localOnlyIds).toContain("woowind");
+    expect(offers?.offers).toHaveLength(wpIds.length + localOnlyIds.length);
+    expect(offers?.offers.find((item) => item.id === "woowind")?.brand).toBe(
+      "Woowind Ventus Race Mini Bike Pump",
+    );
+    // WP entries keep their own image, not the local fallback's.
+    expect(
+      offers?.offers.find((item) => item.id === "asssavers")?.image.url,
+    ).toBe("https://cdn.example.com/asssavers.jpg");
+  });
+
   describe("client proxy routing (enableWpApiProxy)", () => {
     afterEach(() => {
       const runtimeConfig = useRuntimeConfig();
