@@ -50,12 +50,24 @@ describe("XmasLotteryPage (/xmas-lottery)", () => {
     );
     const prizeCards = wrapper.findAll("article.xmas-prize-card");
     expect(prizeCards).toHaveLength(lotteryContent.prizes.length);
+    // Open prizes render first, won ones sink to the bottom of the grid.
+    const orderedPrizes = [...lotteryContent.prizes].sort(
+      (a, b) => Number(Boolean(a.won)) - Number(Boolean(b.won)),
+    );
     for (const [idx, card] of prizeCards.entries()) {
-      const prize = lotteryContent.prizes[idx]!;
+      const prize = orderedPrizes[idx]!;
       expect(card.find("img.xmas-prize-card__image").attributes("src")).toBe(
         prize.image.url,
       );
-      expect(card.find("h2.xmas-prize-card__title").text()).toBe(prize.title);
+      const title = card.find("h2.xmas-prize-card__title");
+      expect(title.text()).toContain(prize.title);
+      if (prize.won) {
+        expect(title.find(".xmas-prize-card__won-badge").exists()).toBe(true);
+        expect(card.classes()).toContain("xmas-prize-card--won");
+      } else {
+        expect(title.find(".xmas-prize-card__won-badge").exists()).toBe(false);
+        expect(card.classes()).not.toContain("xmas-prize-card--won");
+      }
       expect(card.find("button").exists()).toBe(false);
     }
     expect(wrapper.findAll("article.xmas-step-card")).toHaveLength(

@@ -165,6 +165,7 @@ export interface XmasLotteryPrizeACF {
   image: AcfImage;
   scribble?: boolean;
   imageContain?: boolean;
+  won?: boolean;
 }
 
 export interface XmasLotteryStepACF {
