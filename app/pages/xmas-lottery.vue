@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { useHead } from "#imports";
 import HomePartners from "~/components/home/PartnersSection.vue";
 import JoinModal from "~/components/xmas-lottery/JoinModal.vue";
@@ -23,6 +23,13 @@ const [{ data: lottery }, { data: home }] = await Promise.all([
 const { headerAnimated, stepAnimated } = useScrollReveal(3, {
   stepSelector: ".xmas-lottery-page .step",
 });
+
+// Open prizes stay at the top; won ones sink to the bottom of the grid.
+const orderedPrizes = computed(() =>
+  [...lottery.value.prizes].sort(
+    (a, b) => Number(Boolean(a.won)) - Number(Boolean(b.won)),
+  ),
+);
 
 const isJoinModalOpen = ref(false);
 
@@ -72,7 +79,7 @@ useHead(() => ({
 
       <div class="xmas-feed__grid">
         <article
-          v-for="prize in lottery.prizes"
+          v-for="prize in orderedPrizes"
           :key="prize.id"
           :data-prize-id="prize.id"
           class="xmas-prize-card"

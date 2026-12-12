@@ -50,8 +50,12 @@ describe("XmasLotteryPage (/xmas-lottery)", () => {
     );
     const prizeCards = wrapper.findAll("article.xmas-prize-card");
     expect(prizeCards).toHaveLength(lotteryContent.prizes.length);
+    // Open prizes render first, won ones sink to the bottom of the grid.
+    const orderedPrizes = [...lotteryContent.prizes].sort(
+      (a, b) => Number(Boolean(a.won)) - Number(Boolean(b.won)),
+    );
     for (const [idx, card] of prizeCards.entries()) {
-      const prize = lotteryContent.prizes[idx]!;
+      const prize = orderedPrizes[idx]!;
       expect(card.find("img.xmas-prize-card__image").attributes("src")).toBe(
         prize.image.url,
       );
