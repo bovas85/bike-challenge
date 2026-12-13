@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "protocol": "https",
+  "categories": {
+    "wordpressApi": {
+      "description": "WordPress REST and ACF API origin used for SSR and the Nitro proxy.",
+      "handles": [
+        {
+          "id": "wp-production",
+          "host": "bike.moustachedesign.fyi",
+          "baseUrl": "https://bike.moustachedesign.fyi/wp-json",
+          "allowedPaths": [
+            "/wp-json/acf/v3/options/options",
+            "/wp-json/wp/v2/pages"
+          ]
+        }
+      ]
+    },
+    "cloudflareDeployments": {
+      "description": "Cloudflare Workers production domains, PR preview hosts, and deployment API endpoints.",
+      "handles": [
+        {
+          "id": "prod-apex",
+          "host": "thebikechallenge.cc",
+          "baseUrl": "https://thebikechallenge.cc"
+        },
+        {
+          "id": "prod-www",
+          "host": "www.thebikechallenge.cc",
+          "baseUrl": "https://www.thebikechallenge.cc"
+        },
+        {
+          "id": "preview-workers",
+          "hostPattern": "*.nunziellasalluce.workers.dev",
+          "hostRegex": "^bike-challenge-[a-z0-9-]+\\.nunziellasalluce\\.workers\\.dev$"
+        },
+        {
+          "id": "cloudflare-api",
+          "host": "api.cloudflare.com",
+          "baseUrl": "https://api.cloudflare.com/client/v4"
+        }
+      ]
+    }
+  }
+}
